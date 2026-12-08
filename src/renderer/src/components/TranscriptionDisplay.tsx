@@ -23,7 +23,7 @@ function latencyText(pipelineLatency: PipelineLatency | null, latencyMs: number 
   if (!pipelineLatency) return latencyMs !== null ? `Nhận dạng ${latencyMs} ms` : ''
   const parts = [`Nhận dạng ${pipelineLatency.sttMs} ms`, `Trợ lý ${pipelineLatency.agentMs} ms`]
   if (pipelineLatency.ttfsMs !== undefined && pipelineLatency.ttfsMs > 0) {
-    parts.push(`Âm đầu ${pipelineLatency.ttfsMs} ms`)
+    parts.push(`Câu đầu ${pipelineLatency.ttfsMs} ms`)
   }
   if (pipelineLatency.ttfaMs !== undefined && pipelineLatency.ttfaMs > 0) {
     parts.push(`Âm phản hồi ${pipelineLatency.ttfaMs} ms`)
@@ -99,9 +99,7 @@ export const TranscriptionDisplay: React.FC<TranscriptionDisplayProps> = ({
         <div className="transcription-row">
           <span className="transcription-label">Trợ lý</span>
           {agentResult.intent && (
-            <span className="transcription-intent" title={agentResult.intent}>
-              {intentLabel(agentResult.intent)}
-            </span>
+            <span className="transcription-intent">{intentLabel(agentResult.intent)}</span>
           )}
           {isAssistantSpeaking && (
             <span className="transcription-speaking">

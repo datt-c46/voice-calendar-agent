@@ -34,6 +34,27 @@ export interface UserSettings {
   requireConfirmation: boolean
 }
 
+export interface CursorPage<T> {
+  items: T[]
+  nextCursor: string | null
+}
+
+export interface ConversationSummary {
+  id: string
+  title: string
+  createdAt: string
+  updatedAt: string
+  lastMessage?: string
+}
+
+export interface ConversationMessage {
+  id: string
+  role: 'user' | 'assistant'
+  content: string
+  createdAt: string
+  events?: CalendarEventDTO[]
+}
+
 export interface UserDTO {
   id: string
   email: string

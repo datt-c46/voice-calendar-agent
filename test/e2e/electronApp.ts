@@ -1,12 +1,12 @@
 /**
  * Launches the built Electron app with Chrome DevTools Protocol enabled and drives its renderer like a user
- * (clicks, typing, reading the DOM). App data goes to a temporary XDG_CONFIG_HOME, never the user's profile.
+ * (clicks, typing, reading the DOM). The caller supplies a temporary profile root, including on Windows.
  */
 import { spawn, type ChildProcess } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import net from 'node:net'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
 export interface LaunchOptions {
   appDir: string
@@ -48,7 +48,11 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 export async function launchApp(o: LaunchOptions): Promise<ElectronApp> {
   const electronBin = createRequire(join(o.appDir, 'package.json'))('electron') as unknown as string
   const port = await freePort()
-  const args = ['.', `--remote-debugging-port=${port}`]
+  const args = [
+    `--user-data-dir=${resolve(o.configHome, 'voice-calendar-agent')}`,
+    `--remote-debugging-port=${port}`,
+    '.'
+  ]
   if (o.fakeMicWav) {
     args.push(
       '--use-fake-ui-for-media-stream',

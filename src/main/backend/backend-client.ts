@@ -149,6 +149,7 @@ export class BackendClient {
     options: RequestOptions = {}
   ): Promise<Response> {
     const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+    const owner = this.#requireSession().user.id
     const token = await this.accessToken()
     const res = await send(this.#fetch, `${this.apiUrl}${path}`, { method, body, token, timeoutMs })
     if (res.status !== 401) return res
@@ -159,7 +160,7 @@ export class BackendClient {
       .then((b: { error?: { code?: unknown } }) => b?.error?.code)
       .catch(() => undefined)
     // GOOGLE_REAUTH_REQUIRED is a 401 too, but a new backend token does not fix it.
-    if (code !== 'UNAUTHORIZED' || !this.#session) return res
+    if (code !== 'UNAUTHORIZED' || this.#session?.user.id !== owner) return res
     const latest = this.#session
     const retryToken =
       latest.accessToken !== token ? latest.accessToken : (await this.refresh()).accessToken

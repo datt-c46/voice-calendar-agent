@@ -9,12 +9,21 @@ import type {
   CalendarEventDTO,
   CalendarProvider,
   CalendarStatusDTO,
-  Lang
+  Lang,
+  UserSettings,
+  ConversationMessage,
+  ConversationSummary,
+  CursorPage
 } from './backend'
 
 export type { CalendarEventDTO, CalendarStatusDTO, PendingActionDTO } from './backend'
 
 export const IPC = {
+  listConversations: 'history:list',
+  listConversationMessages: 'history:messages',
+  deleteConversation: 'history:delete',
+  getUserSettings: 'settings:get',
+  updateUserSettings: 'settings:update',
   executeCommand: 'agent:execute-command',
   confirmAction: 'agent:confirm-action',
   rejectAction: 'agent:reject-action',
@@ -39,6 +48,7 @@ export const AUTH_CHANGED_EVENT = 'auth:changed'
 
 export interface AgentCommandRequest {
   text: string
+  language?: Lang
   /** Send back the `conversationId` of the previous answer to continue the dialog (e.g. answering "có"). */
   conversationId?: string
   timeZone?: string
@@ -141,6 +151,14 @@ export interface PiperStatusDTO {
 }
 
 export interface CalendarAgentAPI {
+  listConversations: (cursor?: string) => Promise<CursorPage<ConversationSummary>>
+  listConversationMessages: (page: {
+    id: string
+    cursor?: string
+  }) => Promise<CursorPage<ConversationMessage>>
+  deleteConversation: (id: string) => Promise<void>
+  getUserSettings: () => Promise<UserSettings>
+  updateUserSettings: (patch: Partial<UserSettings>) => Promise<UserSettings>
   executeCommand: (request: AgentCommandRequest) => Promise<AgentCommandResult>
   confirmAction: (actionId: string) => Promise<AgentCommandResult>
   rejectAction: (actionId: string) => Promise<AgentCommandResult>

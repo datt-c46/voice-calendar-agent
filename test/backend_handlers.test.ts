@@ -35,6 +35,19 @@ function stubApi(calls: string[]): BackendApi {
     messageId: 'm1'
   })
   return {
+    history: {
+      list: async (cursor) => {
+        calls.push('history.list:' + (cursor ?? ''))
+        return { items: [], nextCursor: null }
+      },
+      messages: async (id, cursor) => {
+        calls.push(`history.messages:${id}:${cursor ?? ''}`)
+        return { items: [], nextCursor: null }
+      },
+      remove: async (id) => {
+        calls.push('history.remove:' + id)
+      }
+    },
     auth: {
       status: async () => {
         calls.push('auth.status')
@@ -212,6 +225,48 @@ describe('IPC handlers', () => {
     assert.equal((await handlers.confirmAction('../x')).error?.code, 'VALIDATION_ERROR')
     assert.equal((await handlers.rejectAction(42)).error?.code, 'VALIDATION_ERROR')
     assert.deepEqual(calls, ['agent.confirm:abc-123', 'agent.reject:abc-123'])
+  })
+
+  it('pages history and rejects invalid cursors and ids before calling the server', async () => {
+    await handlers.listConversations('cursor-one')
+    await handlers.listConversationMessages({ id: CONVERSATION, cursor: 'cursor-two' })
+    await handlers.deleteConversation(CONVERSATION)
+    await assert.rejects(handlers.deleteConversation('../me'), /VALIDATION_ERROR/)
+    await assert.rejects(
+      handlers.listConversationMessages({ id: CONVERSATION, cursor: 42 }),
+      /VALIDATION_ERROR/
+    )
+    assert.deepEqual(calls, [
+      'history.list:cursor-one',
+      `history.messages:${CONVERSATION}:cursor-two`,
+      `history.remove:${CONVERSATION}`
+    ])
+  })
+
+  it('returns only account preferences and preserves omitted settings on save', async () => {
+    assert.deepEqual(await handlers.getUserSettings(), USER.settings)
+    await handlers.updateUserSettings({ timeZone: 'Asia/Ho_Chi_Minh', requireConfirmation: false })
+    await handlers.updateUserSettings({ ttsVoiceId: null })
+    for (const input of [
+      { timeZone: '+07:00' },
+      { timeZone: 'nope' },
+      {},
+      { ttsVoiceId: '../other' },
+      { email: 'other@example.com' },
+      { requireConfirmation: 'false' }
+    ]) {
+      await assert.rejects(handlers.updateUserSettings(input), /VALIDATION_ERROR/)
+    }
+    assert.deepEqual(calls, [
+      'me.updateSettings:{"timeZone":"Asia/Ho_Chi_Minh","requireConfirmation":false}',
+      'me.updateSettings:{"ttsVoiceId":null}'
+    ])
+  })
+
+  it('saves an installed Vietnamese voice and rejects absent voices', async () => {
+    await assert.rejects(handlers.updateUserSettings({ ttsVoiceId: 'unknown' }), /VALIDATION_ERROR/)
+    await handlers.updateUserSettings({ ttsVoiceId: 'vi_VN-vivos-x_low' })
+    assert.deepEqual(calls, ['tts.voices', 'me.updateSettings:{"ttsVoiceId":"vi_VN-vivos-x_low"}'])
   })
 
   it('listEvents renames query → q and drops invalid fields', async () => {

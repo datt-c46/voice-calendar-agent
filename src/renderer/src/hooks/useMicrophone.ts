@@ -16,6 +16,7 @@ export function useMicrophone(): UseMicrophoneReturn {
   const [error, setError] = useState<string | null>(null)
 
   const streamRef = useRef<MediaStream | null>(null)
+  const captureVersion = useRef(0)
   const audioCtxRef = useRef<AudioContext | null>(null)
   const sourceRef = useRef<MediaStreamAudioSourceNode | null>(null)
   const analyserRef = useRef<AnalyserNode | null>(null)
@@ -23,6 +24,7 @@ export function useMicrophone(): UseMicrophoneReturn {
 
   // Internal cleanup helper to release all audio & stream resources
   const cleanupResources = useCallback((): void => {
+    captureVersion.current++
     if (animFrameRef.current !== null) {
       cancelAnimationFrame(animFrameRef.current)
       animFrameRef.current = null
@@ -90,6 +92,7 @@ export function useMicrophone(): UseMicrophoneReturn {
     // Ensure any previously lingering resources are cleanly released first
     cleanupResources()
 
+    const version = captureVersion.current
     try {
       // 1. Request microphone permission and acquire stream
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -106,6 +109,10 @@ export function useMicrophone(): UseMicrophoneReturn {
         }
       })
 
+      if (captureVersion.current !== version) {
+        stream.getTracks().forEach((track) => track.stop())
+        return null
+      }
       streamRef.current = stream
 
       // 2. Initialize Web Audio Context
@@ -122,6 +129,7 @@ export function useMicrophone(): UseMicrophoneReturn {
 
       if (audioCtx.state === 'suspended') {
         await audioCtx.resume()
+        if (captureVersion.current !== version) return null
       }
 
       // 3. Create MediaStreamAudioSourceNode and AnalyserNode
@@ -139,7 +147,7 @@ export function useMicrophone(): UseMicrophoneReturn {
       const dataArray = new Uint8Array(analyser.frequencyBinCount)
 
       const updateLevel = (): void => {
-        if (!analyserRef.current || status === 'stopped' || status === 'error') {
+        if (!analyserRef.current || captureVersion.current !== version) {
           return
         }
 
@@ -161,16 +169,19 @@ export function useMicrophone(): UseMicrophoneReturn {
 
       return { stream, audioContext: audioCtx }
     } catch (err: unknown) {
+      if (captureVersion.current !== version) return null
       cleanupResources()
       setStatus('error')
 
       const errorObj = err as { name?: string; message?: string }
       if (errorObj?.name === 'NotAllowedError' || errorObj?.name === 'PermissionDeniedError') {
-        setError('Quyền truy cập Microphone bị từ chối (Permission denied).')
+        setError(
+          'Chưa có quyền dùng micro. Hãy cho phép ứng dụng dùng micro trong cài đặt thiết bị.'
+        )
       } else if (errorObj?.name === 'NotFoundError' || errorObj?.name === 'DevicesNotFoundError') {
-        setError('Không tìm thấy thiết bị Microphone (No microphone found).')
+        setError('Không tìm thấy micro. Hãy kết nối micro rồi thử lại.')
       } else if (errorObj?.name === 'NotReadableError' || errorObj?.name === 'TrackStartError') {
-        setError('Microphone đang được sử dụng bởi ứng dụng khác.')
+        setError('Ứng dụng khác đang dùng micro.')
       } else {
         setError(errorObj?.message || 'Không thể khởi động microphone.')
       }
