@@ -1,7 +1,7 @@
 import { app, shell, BrowserWindow, nativeTheme, session } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
-import icon from '../../resources/icon.png?asset'
+import icon from '../../resources/calendar.png?asset'
 
 import { promises as fs } from 'node:fs'
 import { createBackendApi } from './backend/api'
@@ -43,7 +43,9 @@ function createWindow(): void {
     show: false,
     autoHideMenuBar: true,
     title: 'Voice Calendar Agent',
-    ...(process.platform === 'linux' ? { icon } : {}),
+    // Use the branded calendar asset for the native window icon on every desktop platform.
+    // Windows otherwise falls back to the packaged executable/default Electron icon.
+    icon,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false,
