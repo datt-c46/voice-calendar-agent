@@ -20,15 +20,15 @@ interface TranscriptionDisplayProps {
 }
 
 function latencyText(pipelineLatency: PipelineLatency | null, latencyMs: number | null): string {
-  if (!pipelineLatency) return latencyMs !== null ? `STT ${latencyMs} ms` : ''
-  const parts = [`STT ${pipelineLatency.sttMs} ms`, `Agent ${pipelineLatency.agentMs} ms`]
+  if (!pipelineLatency) return latencyMs !== null ? `Nhận dạng ${latencyMs} ms` : ''
+  const parts = [`Nhận dạng ${pipelineLatency.sttMs} ms`, `Trợ lý ${pipelineLatency.agentMs} ms`]
   if (pipelineLatency.ttfsMs !== undefined && pipelineLatency.ttfsMs > 0) {
-    parts.push(`TTFS ${pipelineLatency.ttfsMs} ms`)
+    parts.push(`Âm đầu ${pipelineLatency.ttfsMs} ms`)
   }
   if (pipelineLatency.ttfaMs !== undefined && pipelineLatency.ttfaMs > 0) {
-    parts.push(`TTFA ${pipelineLatency.ttfaMs} ms`)
+    parts.push(`Âm phản hồi ${pipelineLatency.ttfaMs} ms`)
   }
-  if (pipelineLatency.ttsMs !== undefined) parts.push(`TTS ${pipelineLatency.ttsMs} ms`)
+  if (pipelineLatency.ttsMs !== undefined) parts.push(`Đọc ${pipelineLatency.ttsMs} ms`)
   parts.push(`Tổng ${pipelineLatency.totalMs} ms`)
   return parts.join(' · ')
 }

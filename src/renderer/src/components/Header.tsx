@@ -11,6 +11,8 @@ export interface HeaderProps {
   onCancelSignIn: () => void
   onSignOut: () => void
   onDisconnectGoogle: () => void
+  theme: 'light' | 'dark'
+  onToggleTheme: () => void
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -21,7 +23,9 @@ export const Header: React.FC<HeaderProps> = ({
   onSignInDev,
   onCancelSignIn,
   onSignOut,
-  onDisconnectGoogle
+  onDisconnectGoogle,
+  theme,
+  onToggleTheme
 }) => {
   const signedIn = auth?.isAuthenticated === true
   const unreachable = auth?.error === 'BACKEND_UNREACHABLE'
@@ -43,11 +47,23 @@ export const Header: React.FC<HeaderProps> = ({
         className="brand"
         title={auth?.backendUrl ? `Máy chủ voice-backend: ${auth.backendUrl}` : undefined}
       >
-        <h1 className="brand-title">Voice Calendar Agent</h1>
-        <div className="brand-subtitle">voice-backend • {auth?.backendUrl ?? '…'}</div>
+        <h1 className="brand-title">Trợ lý Lịch nói</h1>
+        <div className="brand-subtitle">Điều khiển lịch bằng tiếng Việt</div>
       </div>
 
       <div className="header-status">
+        <button
+          className="theme-toggle"
+          onClick={onToggleTheme}
+          type="button"
+          aria-label={theme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
+          title={theme === 'dark' ? 'Giao diện sáng' : 'Giao diện tối'}
+        >
+          <span className="theme-toggle-icon" aria-hidden="true">
+            {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
+          </span>
+          <span>{theme === 'dark' ? 'Sáng' : 'Tối'}</span>
+        </button>
         {auth === null && (
           <span className="status-item is-pending">
             <span className="status-dot" aria-hidden="true"></span>
@@ -163,3 +179,16 @@ export const Header: React.FC<HeaderProps> = ({
     </header>
   )
 }
+
+const SunIcon: React.FC = () => (
+  <svg viewBox="0 0 16 16" width="15" height="15" focusable="false">
+    <circle cx="8" cy="8" r="3" fill="none" stroke="currentColor" strokeWidth="1.3" />
+    <path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M12.6 3.4l-1.4 1.4M4.8 11.2l-1.4 1.4" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+  </svg>
+)
+
+const MoonIcon: React.FC = () => (
+  <svg viewBox="0 0 16 16" width="15" height="15" focusable="false">
+    <path d="M12.8 10.6A5.5 5.5 0 0 1 5.4 3.2 5.8 5.8 0 1 0 12.8 10.6Z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+  </svg>
+)

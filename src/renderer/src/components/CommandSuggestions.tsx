@@ -9,8 +9,7 @@ const SUGGESTIONS: { text: string; lang?: string }[] = [
   { text: 'Ngày mai tôi có lịch gì?' },
   { text: 'Chiều mai lúc 3 giờ họp với A' },
   { text: 'Dời cuộc họp lúc 3 giờ chiều ngày mai sang 4 giờ' },
-  { text: 'Xóa cuộc họp lúc 3 giờ chiều ngày mai' },
-  { text: 'What do I have tomorrow?', lang: 'en' }
+  { text: 'Xóa cuộc họp lúc 3 giờ chiều ngày mai' }
 ]
 
 /** Pixels per wheel "line" when the device reports lines instead of pixels. */

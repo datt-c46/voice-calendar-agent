@@ -40,6 +40,10 @@ interface SendOptions {
 }
 
 export function App(): React.JSX.Element {
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    const saved = window.localStorage.getItem('voice-calendar-theme')
+    return saved === 'dark' ? 'dark' : 'light'
+  })
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome-msg',
@@ -245,6 +249,11 @@ export function App(): React.JSX.Element {
 
   const signedIn = auth?.isAuthenticated === true
 
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    window.localStorage.setItem('voice-calendar-theme', theme)
+  }, [theme])
+
   return (
     <div className="app-container">
       <Header
@@ -256,6 +265,8 @@ export function App(): React.JSX.Element {
         onCancelSignIn={() => void window.api.cancelSignIn()}
         onSignOut={() => void handleSignOut()}
         onDisconnectGoogle={() => void handleDisconnectGoogle()}
+        theme={theme}
+        onToggleTheme={() => setTheme((current) => (current === 'dark' ? 'light' : 'dark'))}
       />
 
       <ChatFeed

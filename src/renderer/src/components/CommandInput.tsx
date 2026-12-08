@@ -57,7 +57,7 @@ export const CommandInput: React.FC<CommandInputProps> = ({
         </div>
       </form>
       <div className="input-hints">
-        <span>Gõ lệnh tự nhiên bằng tiếng Việt hoặc tiếng Anh</span>
+        <span>Gõ câu lệnh tự nhiên bằng tiếng Việt</span>
         <span>
           <kbd>Enter</kbd> để gửi
         </span>
