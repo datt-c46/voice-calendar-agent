@@ -655,6 +655,93 @@ kbd {
   opacity: 0.5;
 }
 
+/* Answer buttons of a "which event?" question: one full-width row per event, then a quiet "Hủy". */
+.choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+  white-space: normal;
+}
+
+.choice-btn {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: var(--fs-sm);
+  text-align: left;
+  transition:
+    background-color var(--ease),
+    border-color var(--ease);
+}
+
+.choice-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+}
+
+.choice-btn:disabled {
+  opacity: 0.5;
+}
+
+.choice-number {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent-fill);
+  color: var(--on-accent);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.choice-btn.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+}
+
+.choice-check {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--rule-strong);
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.choice-btn.is-selected .choice-check {
+  border-color: var(--accent);
+}
+
+.choice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-1);
+}
+
+.choice-hint {
+  margin: var(--sp-2) 0 0;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
 /* ------------------------------------------------------------- suggestions */
 .suggestions-container {
   min-width: 0;

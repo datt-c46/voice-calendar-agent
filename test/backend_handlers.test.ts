@@ -29,6 +29,7 @@ function stubApi(calls: string[]): BackendApi {
   const reply = (text: string): AgentCommandResponse => ({
     success: true,
     message: text,
+    speech: text,
     intent: 'UNKNOWN' as const,
     language: 'vi' as const,
     conversationId: CONVERSATION,
@@ -169,6 +170,30 @@ describe('IPC handlers', () => {
       assert.equal(res.conversationId, CONVERSATION)
       assert.deepEqual(calls, [
         `agent.command:${JSON.stringify({ text: 'Xóa họp', source: 'voice', conversationId: CONVERSATION })}`
+      ])
+    })
+
+    it('forwards a well-formed answer button id and drops anything else', async () => {
+      await handlers.executeCommand({
+        text: 'Số 2',
+        conversationId: CONVERSATION,
+        choice: '0123456789ab-2'
+      })
+      await handlers.executeCommand({ text: 'Hủy', choice: '0123456789ab-cancel' })
+      await handlers.executeCommand({ text: 'x', choice: '../../etc' })
+      await handlers.executeCommand({ text: 'y', choice: 42 })
+      await handlers.executeCommand({
+        text: 'z',
+        choice: ['0123456789ab-1', '0123456789ab-3', '0123456789ab-1']
+      })
+      await handlers.executeCommand({ text: 'w', choice: ['0123456789ab-1', 'bad'] })
+      assert.deepEqual(calls, [
+        `agent.command:${JSON.stringify({ text: 'Số 2', source: 'text', conversationId: CONVERSATION, choice: '0123456789ab-2' })}`,
+        `agent.command:${JSON.stringify({ text: 'Hủy', source: 'text', choice: '0123456789ab-cancel' })}`,
+        `agent.command:${JSON.stringify({ text: 'x', source: 'text' })}`,
+        `agent.command:${JSON.stringify({ text: 'y', source: 'text' })}`,
+        `agent.command:${JSON.stringify({ text: 'z', source: 'text', choice: ['0123456789ab-1', '0123456789ab-3'] })}`,
+        `agent.command:${JSON.stringify({ text: 'w', source: 'text' })}`
       ])
     })
 

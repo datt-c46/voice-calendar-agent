@@ -92,6 +92,8 @@ export interface PendingActionDTO {
   proposed?: { summary?: string; start?: string; end?: string }
   expiresAt: string
   status?: 'pending' | 'confirmed' | 'rejected' | 'expired'
+  /** A delete of several events at once: all of them (`event` / `eventId` are the first). */
+  events?: CalendarEventDTO[]
 }
 
 export interface AgentCommandInput {
@@ -100,16 +102,37 @@ export interface AgentCommandInput {
   conversationId?: string
   timeZone?: string
   language?: Lang
+  /**
+   * Id of a clicked `choices` button of the previous answer (`<12 hex>-<n>` or `<12 hex>-cancel`); several ids when
+   * its `choiceMode` is `multiple`.
+   */
+  choice?: string | string[]
+}
+
+/** An answer button of a "which event?" question. */
+export interface AgentChoiceDTO {
+  id: string
+  kind: 'event' | 'cancel'
+  /** "Họp với Lan (15:00 - 16:00, Thứ Năm 05/11/2026)", or "Hủy". */
+  label: string
+  eventId?: string
 }
 
 export interface AgentCommandResponse {
   success: boolean
+  /** The full written reply, shown in the chat. */
   message: string
+  /** The same reply shortened for listening (relative days, start times only, at most 3 events): read this aloud. */
+  speech: string
   intent: IntentType | 'ERROR'
   language: Lang
   events?: CalendarEventDTO[]
   requiresConfirmation?: boolean
   pendingAction?: PendingActionDTO
+  /** The agent asks which event: one button per offered event, then "Hủy". Only the latest answer's are valid. */
+  choices?: AgentChoiceDTO[]
+  /** With `choices`: `multiple` ⇒ several events may be picked at once (delete questions). */
+  choiceMode?: 'single' | 'multiple'
   conversationId: string
   messageId: string
   error?: { code: string }

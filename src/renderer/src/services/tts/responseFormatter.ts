@@ -13,6 +13,17 @@ export interface AgentResponseInput {
 }
 
 /**
+ * The text to read aloud for an agent answer: the backend's short spoken reply (`speech`), else the written `message`
+ * adapted for speech (answers that main synthesizes itself, e.g. when offline, carry no `speech`).
+ */
+export function spokenReply(reply: { message?: string; speech?: string }): string {
+  const speech = reply.speech?.trim()
+  if (speech) return speech
+  const message = reply.message?.trim() ?? ''
+  return formatAgentResponse(message).ttsText || message
+}
+
+/**
  * Formats a raw agent response into distinct UI text and conversational TTS text.
  * Separates visual layout (e.g. structured bullet lists) from spoken acoustic flow.
  */

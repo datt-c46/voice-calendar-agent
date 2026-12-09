@@ -3,7 +3,7 @@ import { MicVAD, RealTimeVADOptions } from '@ricky0123/vad-web'
 import { useMicrophone } from './useMicrophone'
 import { float32ToWavBase64 } from '../utils/audioEncoder'
 import { defaultTtsService } from '../services/tts/ttsService'
-import { formatAgentResponse } from '../services/tts/responseFormatter'
+import { spokenReply } from '../services/tts/responseFormatter'
 import { createMockResponseStream } from '../services/streaming'
 import { TTSQueueProgress } from '../services/tts/types'
 import { defaultLatencyTracker, LatencyMetrics } from '../services/telemetry'
@@ -176,12 +176,15 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
 
   const speakResponse = useCallback(
     async (text?: string): Promise<void> => {
-      const msg = text || agentResult?.message
-      if (msg) {
+      const spoken = text
+        ? spokenReply({ message: text })
+        : agentResult
+          ? spokenReply(agentResult)
+          : ''
+      if (spoken) {
         setVadState('speaking-assistant')
         try {
-          const formatted = formatAgentResponse(msg)
-          const stream = createMockResponseStream(formatted.ttsText || msg, { chunkDelayMs: 30 })
+          const stream = createMockResponseStream(spoken, { chunkDelayMs: 30 })
           await defaultTtsService.speakStream(stream)
         } finally {
           setVadState('success')
@@ -398,16 +401,15 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
                   setAgentResult(execResult)
 
                   defaultLatencyTracker.recordEvent('RESPONSE_FORMAT_START')
-                  const formatted = formatAgentResponse(execResult.message)
+                  const ttsText = spokenReply(execResult)
                   defaultLatencyTracker.recordEvent('RESPONSE_FORMAT_COMPLETE')
 
                   // Milestone 4.2: Trigger Incremental Response + Sentence Streaming TTS
                   let ttsLatency = 0
-                  if (execResult.message) {
+                  if (ttsText) {
                     setVadState('speaking-assistant')
                     const t_ttsStart = Date.now()
                     try {
-                      const ttsText = formatted.ttsText || execResult.message
                       const stream = createMockResponseStream(ttsText, { chunkDelayMs: 30 })
 
                       await defaultTtsService.speakStream(stream, {

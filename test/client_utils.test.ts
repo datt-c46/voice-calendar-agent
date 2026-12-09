@@ -4,6 +4,7 @@ import { describeError, parseIpcError } from '../src/shared/errors'
 import { DEFAULT_BACKEND_URL, resolveBackendConfig } from '../src/main/backend/config'
 import { parseEnvFile } from '../src/main/envConfig'
 import { chunkTextForTts } from '../src/renderer/src/services/tts/piperProvider'
+import { spokenReply } from '../src/renderer/src/services/tts/responseFormatter'
 import {
   formatEventDate,
   formatEventEnd,
@@ -11,6 +12,7 @@ import {
   lastAllDayDate
 } from '../src/renderer/src/utils/eventFormat'
 import { intentLabel } from '../src/renderer/src/utils/intentLabel'
+import { choiceIdsOf, choiceText, questionText } from '../src/renderer/src/utils/choices'
 import { vadAssetBaseUrl } from '../src/renderer/src/utils/vadAssets'
 
 describe('resolveBackendConfig', () => {
@@ -192,5 +194,77 @@ describe('vadAssetBaseUrl', () => {
       vadAssetBaseUrl('file:///opt/app/resources/app.asar/out/renderer/index.html'),
       'file:///opt/app/resources/app.asar/out/renderer/vad/'
     )
+  })
+})
+
+describe('spokenReply', () => {
+  it("reads the backend's short spoken reply, not the full written message", () => {
+    const reply = {
+      message: 'Đã tạo lịch "Họp với A" (15:00 - 16:00, Thứ Năm 05/11/2026).',
+      speech: 'Đã tạo lịch Họp với A lúc 3 giờ chiều mai.'
+    }
+    assert.equal(spokenReply(reply), 'Đã tạo lịch Họp với A lúc 3 giờ chiều mai.')
+  })
+
+  it('falls back to the written message adapted for speech when there is no spoken reply', () => {
+    // Answers main synthesizes itself (offline, signed out…) carry no `speech`.
+    assert.equal(spokenReply({ message: 'Đã xóa lịch "Gym"' }), 'Đã xóa lịch Gym.')
+    assert.equal(
+      spokenReply({ message: 'Mất kết nối máy chủ.', speech: '   ' }),
+      'Mất kết nối máy chủ.'
+    )
+  })
+
+  it('returns nothing to read for an empty answer', () => {
+    assert.equal(spokenReply({ message: '' }), '')
+    assert.equal(spokenReply({ message: '  ', speech: '' }), '')
+    assert.equal(spokenReply({}), '')
+  })
+})
+
+describe('question answer buttons', () => {
+  const choices = [
+    {
+      id: '0123456789ab-1',
+      kind: 'event' as const,
+      label: 'Họp với Lan (15:00 - 16:00, Thứ Năm 05/11/2026)',
+      eventId: 'a'
+    },
+    {
+      id: '0123456789ab-2',
+      kind: 'event' as const,
+      label: 'Họp với Lan (15:00 - 16:00, Thứ Sáu 06/11/2026)',
+      eventId: 'b'
+    },
+    { id: '0123456789ab-cancel', kind: 'cancel' as const, label: 'Hủy' }
+  ]
+
+  it('shows the question and the hint, not the numbered list the buttons repeat', () => {
+    const message =
+      'Có 2 lịch có thể phù hợp, bạn muốn xóa lịch nào?\n' +
+      '1. Họp với Lan (15:00 - 16:00, Thứ Năm 05/11/2026)\n' +
+      '2. Họp với Lan (15:00 - 16:00, Thứ Sáu 06/11/2026)\n' +
+      'Bạn bấm chọn hoặc nói "số 1", "số 2"… nhé.'
+    assert.deepEqual(questionText(message), {
+      question: 'Có 2 lịch có thể phù hợp, bạn muốn xóa lịch nào?',
+      hint: 'Bạn bấm chọn hoặc nói "số 1", "số 2"… nhé.'
+    })
+    assert.deepEqual(questionText('Chỉ có 2 lựa chọn. Bạn chọn số 1 đến 2 nhé:\n1. A\n2. B'), {
+      question: 'Chỉ có 2 lựa chọn. Bạn chọn số 1 đến 2 nhé:'
+    })
+    assert.deepEqual(questionText('Không có danh sách'), { question: 'Không có danh sách' })
+  })
+
+  it('sends "Số n: label" for one event, "Số 1, 3" for several, the label for cancel', () => {
+    const [one, two, cancel] = choices
+    assert.equal(
+      choiceText(choices, [two!]),
+      'Số 2: Họp với Lan (15:00 - 16:00, Thứ Sáu 06/11/2026)'
+    )
+    assert.equal(choiceText(choices, [two!, one!]), 'Số 1, 2')
+    assert.equal(choiceText(choices, [one!, cancel!]), 'Hủy')
+    assert.equal(choiceIdsOf([two!]), '0123456789ab-2')
+    assert.deepEqual(choiceIdsOf([one!, two!]), ['0123456789ab-1', '0123456789ab-2'])
+    assert.equal(choiceIdsOf([one!, cancel!]), '0123456789ab-cancel')
   })
 })
