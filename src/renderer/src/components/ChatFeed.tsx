@@ -1,5 +1,8 @@
 import React, { useEffect, useRef } from 'react'
+import type { AgentChoiceDTO } from '../../../shared/backend'
+import { questionText } from '../utils/choices'
 import { intentLabel } from '../utils/intentLabel'
+import { ChoiceList } from './ChoiceList'
 import { EventCard, CalendarEventProps } from './EventCard'
 
 export interface ChatMessage {
@@ -13,6 +16,10 @@ export interface ChatMessage {
   pendingActionId?: string
   /** The pending action was confirmed, rejected or answered by voice/text. */
   actionResolved?: boolean
+  /** Answer buttons of a "which event?" question; clickable only while it is the latest message. */
+  choices?: AgentChoiceDTO[]
+  /** `multiple`: several events can be picked at once (delete questions). */
+  choiceMode?: 'single' | 'multiple'
 }
 
 interface ChatFeedProps {
@@ -21,6 +28,7 @@ interface ChatFeedProps {
   isProcessing: boolean
   onConfirmAction?: (actionId: string) => void
   onRejectAction?: (actionId: string) => void
+  onChoose?: (choices: AgentChoiceDTO[], picked: AgentChoiceDTO[]) => void
 }
 
 /** Within this distance (px) of the bottom the feed counts as "showing the newest message". */
@@ -31,7 +39,8 @@ export const ChatFeed: React.FC<ChatFeedProps> = ({
   messages,
   isProcessing,
   onConfirmAction,
-  onRejectAction
+  onRejectAction,
+  onChoose
 }) => {
   const feedRef = useRef<HTMLElement>(null)
   /** The user is at the newest message (not reading older ones): keep it in view when the feed resizes. */
@@ -98,55 +107,77 @@ export const ChatFeed: React.FC<ChatFeedProps> = ({
         </section>
       )}
       <div className="chat-log" role="log" aria-live="polite">
-        {messages.map((msg) => (
-          <div key={msg.id} className={`chat-message ${msg.sender}`}>
-            <span className="sr-only">{msg.sender === 'user' ? 'Bạn:' : 'Trợ lý:'}</span>
-            <div className="message-bubble">
-              {msg.text}
+        {messages.map((msg, index) => {
+          // Only the newest question can still be answered: the backend forgets older ones.
+          const choices =
+            index === messages.length - 1 && msg.choices && msg.choices.length > 0
+              ? msg.choices
+              : undefined
+          // The buttons replace the numbered list and the event cards of the question.
+          const shown = choices ? questionText(msg.text) : undefined
+          const asked = msg.choices !== undefined && msg.choices.length > 0
+          return (
+            <div key={msg.id} className={`chat-message ${msg.sender}`}>
+              <span className="sr-only">{msg.sender === 'user' ? 'Bạn:' : 'Trợ lý:'}</span>
+              <div className="message-bubble">
+                {shown ? shown.question : msg.text}
 
-              {msg.events && msg.events.length > 0 && (
-                <div className="event-card-container">
-                  {msg.events.map((evt, idx) => (
-                    <EventCard key={evt.id || `evt-${idx}`} event={evt} />
-                  ))}
-                </div>
-              )}
-
-              {msg.pendingActionId && !msg.actionResolved && (
-                <div className="pending-actions">
-                  <button
-                    className="pending-btn confirm"
+                {choices && (
+                  <ChoiceList
+                    key={msg.id}
+                    choices={choices}
+                    multiple={msg.choiceMode === 'multiple'}
+                    verb={msg.intent === 'DELETE_EVENT' ? 'Xóa' : 'Chọn'}
                     disabled={isProcessing}
-                    onClick={() => onConfirmAction?.(msg.pendingActionId as string)}
-                    type="button"
-                  >
-                    Xác nhận
-                  </button>
-                  <button
-                    className="pending-btn reject"
-                    disabled={isProcessing}
-                    onClick={() => onRejectAction?.(msg.pendingActionId as string)}
-                    type="button"
-                  >
-                    Hủy
-                  </button>
-                </div>
-              )}
-            </div>
+                    onChoose={(picked) => onChoose?.(choices, picked)}
+                  />
+                )}
+                {shown?.hint && <p className="choice-hint">{shown.hint}</p>}
 
-            <div className="message-meta">
-              {msg.intent && (
-                <>
-                  <span className="intent-tag" data-intent={msg.intent}>
-                    {intentLabel(msg.intent)}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                </>
-              )}
-              <span>{msg.timestamp}</span>
+                {!asked && msg.events && msg.events.length > 0 && (
+                  <div className="event-card-container">
+                    {msg.events.map((evt, idx) => (
+                      <EventCard key={evt.id || `evt-${idx}`} event={evt} />
+                    ))}
+                  </div>
+                )}
+
+                {msg.pendingActionId && !msg.actionResolved && (
+                  <div className="pending-actions">
+                    <button
+                      className="pending-btn confirm"
+                      disabled={isProcessing}
+                      onClick={() => onConfirmAction?.(msg.pendingActionId as string)}
+                      type="button"
+                    >
+                      Xác nhận
+                    </button>
+                    <button
+                      className="pending-btn reject"
+                      disabled={isProcessing}
+                      onClick={() => onRejectAction?.(msg.pendingActionId as string)}
+                      type="button"
+                    >
+                      Hủy
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="message-meta">
+                {msg.intent && (
+                  <>
+                    <span className="intent-tag" data-intent={msg.intent}>
+                      {intentLabel(msg.intent)}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                  </>
+                )}
+                <span>{msg.timestamp}</span>
+              </div>
             </div>
-          </div>
-        ))}
+          )
+        })}
 
         {isProcessing && (
           <div className="chat-message assistant">

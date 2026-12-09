@@ -486,6 +486,91 @@ button:disabled {
   color: var(--danger);
 }
 
+/* Answer buttons of a "which event?" question: one row per event (ticked rows for a delete), then the actions. */
+.choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  white-space: normal;
+}
+.choice-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: var(--control-h);
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+  transition:
+    background-color var(--ease),
+    border-color var(--ease);
+}
+.choice-btn:hover:not(:disabled),
+.choice-btn.is-selected {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.choice-btn:disabled {
+  opacity: 0.55;
+}
+.choice-check {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--on-primary);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+.choice-btn.is-selected .choice-check {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+.choice-number {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 700;
+}
+.choice-btn.is-selected .choice-number {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.choice-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.choice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+.choice-hint {
+  margin: 10px 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
 .mic-control-card {
   display: flex;
   flex-direction: column;

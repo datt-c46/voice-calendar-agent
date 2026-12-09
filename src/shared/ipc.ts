@@ -48,20 +48,25 @@ export const AUTH_CHANGED_EVENT = 'auth:changed'
 
 export interface AgentCommandRequest {
   text: string
-  language?: Lang
   /** Send back the `conversationId` of the previous answer to continue the dialog (e.g. answering "có"). */
   conversationId?: string
   timeZone?: string
   source?: 'text' | 'voice'
+  /** Id(s) of the picked answer buttons (`AgentChoiceDTO.id`) of the previous answer. */
+  choice?: string | string[]
 }
 
 /**
  * Backend `AgentCommandResponse`. When the request never reached the agent (network down, signed out, rate limited…)
- * main synthesizes `{ success: false, intent: 'ERROR', error: { code } }` without conversation ids.
+ * main synthesizes `{ success: false, intent: 'ERROR', error: { code } }` without conversation ids or `speech`.
  */
-export type AgentCommandResult = Omit<AgentCommandResponse, 'conversationId' | 'messageId'> & {
+export type AgentCommandResult = Omit<
+  AgentCommandResponse,
+  'conversationId' | 'messageId' | 'speech'
+> & {
   conversationId?: string
   messageId?: string
+  speech?: string
 }
 
 export interface EventQuery {

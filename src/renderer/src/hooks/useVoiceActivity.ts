@@ -3,11 +3,10 @@ import { MicVAD, RealTimeVADOptions } from '@ricky0123/vad-web'
 import { useMicrophone } from './useMicrophone'
 import { float32ToWavBase64 } from '../utils/audioEncoder'
 import { defaultTtsService } from '../services/tts/ttsService'
-import { formatAgentResponse } from '../services/tts/responseFormatter'
+import { spokenReply } from '../services/tts/responseFormatter'
 import { createMockResponseStream } from '../services/streaming'
 import { TTSQueueProgress } from '../services/tts/types'
 import { defaultLatencyTracker, LatencyMetrics } from '../services/telemetry'
-import { WebSpeechRecognizer } from '../services/stt/webSpeechStt'
 import { parseIpcError } from '../../../shared/errors'
 import { vadAssetBaseUrl } from '../utils/vadAssets'
 import type { AgentCommandResult } from '../../../shared/ipc'
@@ -99,18 +98,9 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
 
   const vadRef = useRef<MicVAD | null>(null)
   const listenVersion = useRef(0)
-  const recognizerRef = useRef<WebSpeechRecognizer | null>(null)
   const speechStartTimestampRef = useRef<number | null>(null)
   const speechEndTimeoutRef = useRef<number | null>(null)
   const isProcessingRef = useRef<boolean>(false)
-
-  // Initialize WebSpeechRecognizer
-  useEffect(() => {
-    recognizerRef.current = new WebSpeechRecognizer('vi-VN')
-    return () => {
-      recognizerRef.current?.abort()
-    }
-  }, [])
 
   // Subscribe to TTS Service status
   useEffect(() => {
@@ -140,8 +130,6 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
       speechEndTimeoutRef.current = null
     }
 
-    recognizerRef.current?.abort()
-
     if (vadRef.current) {
       try {
         const previous = vadRef.current
@@ -158,7 +146,6 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
       return
     }
 
-    recognizerRef.current?.abort()
     defaultLatencyTracker.recordCancel('User stopped microphone')
     listenVersion.current++
     isProcessingRef.current = false
@@ -180,12 +167,15 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
 
   const speakResponse = useCallback(
     async (text?: string): Promise<void> => {
-      const msg = text || agentResult?.message
-      if (msg) {
+      const spoken = text
+        ? spokenReply({ message: text })
+        : agentResult
+          ? spokenReply(agentResult)
+          : ''
+      if (spoken) {
         setVadState('speaking-assistant')
         try {
-          const formatted = formatAgentResponse(msg)
-          const stream = createMockResponseStream(formatted.ttsText || msg, { chunkDelayMs: 30 })
+          const stream = createMockResponseStream(spoken, { chunkDelayMs: 30 })
           await defaultTtsService.speakStream(stream)
         } finally {
           setVadState('success')
@@ -272,7 +262,6 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
           }
 
           console.log('[VAD] Speech start detected')
-          recognizerRef.current?.start()
 
           if (speechEndTimeoutRef.current !== null) {
             clearTimeout(speechEndTimeoutRef.current)
@@ -291,7 +280,6 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
             console.log(
               '[VAD] Ignored speech end segment: Assistant TTS is active (feedback loop suppression)'
             )
-            recognizerRef.current?.abort()
             return
           }
 
@@ -317,7 +305,6 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
           // Guard against concurrent processing races
           if (audio.length === 0 || isProcessingRef.current) {
             setVadState('speech-ended')
-            recognizerRef.current?.abort()
             return
           }
 
@@ -327,29 +314,17 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
           const t_speechEnd = Date.now()
 
           try {
-            // Step 1: Hybrid Speech-to-Text (Web Speech Recognition, then voice-backend /voice/transcribe)
+            // Step 1: Speech-to-text on voice-backend (IPC -> main -> server). The server detects Vietnamese or
+            // English itself, so no language is forced here.
             defaultLatencyTracker.recordEvent('STT_START')
             let recognizedText = ''
             let detectedLang: string | undefined = 'vi'
             let sttLatency = 0
 
-            // Try WebSpeechRecognizer first (Fast, accurate native Vietnamese, zero quota)
-            if (recognizerRef.current?.isAvailable()) {
-              const webSpeechResult = await recognizerRef.current.stop()
-              if (!isCurrent()) return
-              if (webSpeechResult && webSpeechResult.text) {
-                recognizedText = webSpeechResult.text.trim()
-                detectedLang = webSpeechResult.language || 'vi'
-                console.log(`[Voice Pipeline] Web Speech Recognition result: "${recognizedText}"`)
-              }
-            }
-
-            // If WebSpeechRecognizer is empty, fall back to voice-backend STT (IPC -> main -> server)
-            if (!recognizedText && window.api && window.api.transcribeAudio) {
+            if (window.api && window.api.transcribeAudio) {
               const wavBase64 = float32ToWavBase64(audio, 16000)
               const currentInteractionId = defaultLatencyTracker.getMetrics()?.interactionId
               const sttResult = await window.api.transcribeAudio({
-                language: 'vi',
                 audioBase64: wavBase64,
                 sampleRate: 16000,
                 mimeType: 'audio/wav',
@@ -359,7 +334,7 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
               if (!isCurrent()) return
               recognizedText = sttResult.text ? sttResult.text.trim() : ''
               detectedLang = sttResult.language
-              console.log(`[Voice Pipeline] Cloud/IPC STT result: "${recognizedText}"`)
+              console.log(`[Voice Pipeline] STT result: "${recognizedText}"`)
             }
 
             const t_sttEnd = Date.now()
@@ -412,16 +387,15 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
                   setAgentResult(execResult)
 
                   defaultLatencyTracker.recordEvent('RESPONSE_FORMAT_START')
-                  const formatted = formatAgentResponse(execResult.message)
+                  const ttsText = spokenReply(execResult)
                   defaultLatencyTracker.recordEvent('RESPONSE_FORMAT_COMPLETE')
 
                   // Milestone 4.2: Trigger Incremental Response + Sentence Streaming TTS
                   let ttsLatency = 0
-                  if (execResult.message) {
+                  if (ttsText) {
                     setVadState('speaking-assistant')
                     const t_ttsStart = Date.now()
                     try {
-                      const ttsText = formatted.ttsText || execResult.message
                       const stream = createMockResponseStream(ttsText, { chunkDelayMs: 30 })
 
                       await defaultTtsService.speakStream(stream, {

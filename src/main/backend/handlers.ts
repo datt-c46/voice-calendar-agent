@@ -44,6 +44,19 @@ const MAX_AUDIO_BASE64_CHARS = 14_000_000
 const VOICES_TTL_MS = 5 * 60_000
 const ACTION_ID = /^[A-Za-z0-9-]{1,64}$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+/** `AgentChoiceDTO.id`: question id + option number or "cancel". */
+const CHOICE_ID = /^[a-f0-9]{12}-(?:\d{1,2}|cancel)$/
+const MAX_CHOICE_IDS = 20
+
+/** One well-formed choice id, or a non-empty list of them (deduplicated); anything else is dropped. */
+function choiceIds(value: unknown): string | string[] | undefined {
+  if (typeof value === 'string') return CHOICE_ID.test(value) ? value : undefined
+  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_CHOICE_IDS) return undefined
+  if (!value.every((id): id is string => typeof id === 'string' && CHOICE_ID.test(id)))
+    return undefined
+  const unique = [...new Set(value)]
+  return unique.length === 1 ? unique[0] : unique
+}
 const INTERACTION_ID = /^[A-Za-z0-9._:-]{1,128}$/
 const VOICE_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/
 
@@ -233,13 +246,14 @@ export function createIpcHandlers(deps: HandlerDeps): IpcHandlers {
       const conversationId = optionalString(arg['conversationId'], 64)
       const timeZone = optionalString(arg['timeZone'], 64)
       const source = arg['source'] === 'voice' ? 'voice' : 'text'
+      const choice = choiceIds(arg['choice'])
       return runAgent(() =>
         api.agent.command({
           text,
           source,
-          ...(arg.language === 'vi' || arg.language === 'en' ? { language: arg.language } : {}),
           ...(conversationId && UUID.test(conversationId) ? { conversationId } : {}),
-          ...(timeZone ? { timeZone } : {})
+          ...(timeZone ? { timeZone } : {}),
+          ...(choice ? { choice } : {})
         })
       )
     },

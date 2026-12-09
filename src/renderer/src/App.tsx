@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
+import type { AgentChoiceDTO } from '../../shared/backend'
 import { parseIpcError } from '../../shared/errors'
 import type { AgentCommandResult, AuthStatusDTO, CalendarStatusDTO } from '../../shared/ipc'
 import { ChatFeed, ChatMessage } from './components/ChatFeed'
@@ -11,8 +12,9 @@ import { HistoryPanel } from './components/HistoryPanel'
 import { SettingsPanel } from './components/SettingsPanel'
 import { AgentExecutionResult } from './hooks/useVoiceActivity'
 import { defaultTtsService } from './services/tts/ttsService'
-import { formatAgentResponse } from './services/tts/responseFormatter'
+import { spokenReply } from './services/tts/responseFormatter'
 import { createMockResponseStream } from './services/streaming'
+import { choiceIdsOf, choiceText } from './utils/choices'
 
 function formatCurrentTime(): string {
   return new Intl.DateTimeFormat('vi-VN', {
@@ -25,11 +27,15 @@ function formatCurrentTime(): string {
 let messageSeq = 0
 const nextId = (prefix: string): string => `${prefix}-${Date.now()}-${++messageSeq}`
 
-/** Reads the reply aloud through the TTS queue (voice-backend Piper, Web Speech as fallback). */
-function speakReply(text: string): void {
+/**
+ * Reads the reply aloud through the TTS queue (voice-backend voice, Web Speech as fallback): the backend's short
+ * spoken version (`speech`), not the full written message.
+ */
+function speakReply(response: AgentCommandResult): void {
+  const text = spokenReply(response)
+  if (!text) return
   try {
-    const formatted = formatAgentResponse(text)
-    const stream = createMockResponseStream(formatted.ttsText || text, { chunkDelayMs: 20 })
+    const stream = createMockResponseStream(text, { chunkDelayMs: 20 })
     void defaultTtsService.speakStream(stream)
   } catch (ttsErr) {
     console.warn('[App] TTS playback error:', ttsErr)
@@ -40,6 +46,8 @@ interface SendOptions {
   /** false when the voice pipeline (useVoiceActivity) speaks the answer itself. */
   speak?: boolean
   source?: 'text' | 'voice'
+  /** Id(s) of the picked answer buttons of the agent's question. */
+  choice?: string | string[]
 }
 
 export function App(): React.JSX.Element {
@@ -191,7 +199,10 @@ export function App(): React.JSX.Element {
           intent: response.intent,
           timestamp: formatCurrentTime(),
           ...(response.events ? { events: response.events } : {}),
-          ...(pendingActionId ? { pendingActionId } : {})
+          ...(pendingActionId ? { pendingActionId } : {}),
+          ...(response.choices && response.choices.length > 0
+            ? { choices: response.choices, choiceMode: response.choiceMode ?? 'single' }
+            : {})
         }
       ])
 
@@ -201,14 +212,14 @@ export function App(): React.JSX.Element {
       } else if (code === 'GOOGLE_REAUTH_REQUIRED') {
         void refreshCalendar()
       }
-      if (speak && response.message) speakReply(response.message)
+      if (speak) speakReply(response)
     },
     [applyAuth, refreshCalendar]
   )
 
   const handleSendCommand = useCallback(
     async (text: string, options: SendOptions = {}): Promise<AgentExecutionResult | undefined> => {
-      const { speak = true, source = 'text' } = options
+      const { speak = true, source = 'text', choice } = options
       const version = threadVersion.current
       setMessages((prev) => [
         ...prev,
@@ -220,8 +231,8 @@ export function App(): React.JSX.Element {
         const response = await window.api.executeCommand({
           text,
           source,
-          language: 'vi',
-          ...(conversationId ? { conversationId } : {})
+          ...(conversationId ? { conversationId } : {}),
+          ...(choice ? { choice } : {})
         })
         if (version !== threadVersion.current) return
         handleAgentResult(response, speak)
@@ -253,6 +264,12 @@ export function App(): React.JSX.Element {
     },
     [accountEmail, handleSendCommand]
   )
+
+  /** A click on the answer button(s) of the agent's "which event?" question. */
+  const handleChoose = (choices: AgentChoiceDTO[], picked: AgentChoiceDTO[]): void => {
+    if (picked.length === 0) return
+    void handleSendCommand(choiceText(choices, picked), { choice: choiceIdsOf(picked) })
+  }
 
   const handlePendingAction = async (actionId: string, confirm: boolean): Promise<void> => {
     const version = threadVersion.current
@@ -299,6 +316,7 @@ export function App(): React.JSX.Element {
         messages={messages}
         onConfirmAction={(id) => void handlePendingAction(id, true)}
         onRejectAction={(id) => void handlePendingAction(id, false)}
+        onChoose={handleChoose}
       />
 
       {/* DOM order = Tab order = visual order at every width (see the grid in main.css). */}
