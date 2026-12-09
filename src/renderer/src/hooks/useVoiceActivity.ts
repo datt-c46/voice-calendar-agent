@@ -97,6 +97,7 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
   const assistantCooldownUntilRef = useRef<number>(0)
 
   const vadRef = useRef<MicVAD | null>(null)
+  const listenVersion = useRef(0)
   const speechStartTimestampRef = useRef<number | null>(null)
   const speechEndTimeoutRef = useRef<number | null>(null)
   const isProcessingRef = useRef<boolean>(false)
@@ -131,11 +132,12 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
 
     if (vadRef.current) {
       try {
-        await vadRef.current.destroy()
+        const previous = vadRef.current
+        vadRef.current = null
+        await previous.destroy()
       } catch (destroyErr) {
         console.warn('[VAD] Warning during VAD destroy:', destroyErr)
       }
-      vadRef.current = null
     }
   }, [])
 
@@ -145,6 +147,8 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
     }
 
     defaultLatencyTracker.recordCancel('User stopped microphone')
+    listenVersion.current++
+    isProcessingRef.current = false
     defaultTtsService.stop()
     isAssistantSpeakingRef.current = false
     void destroyVad()
@@ -204,14 +208,18 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
     }
 
     setVadState('initializing')
+    const version = ++listenVersion.current
+    const isCurrent = (): boolean => version === listenVersion.current
     setError(null)
 
     // Ensure any previously existing VAD instance is destroyed first
     await destroyVad()
+    if (!isCurrent()) return
 
     try {
       // 1. Acquire microphone stream and AudioContext via M2.1 capture
       const micResult = await mic.start()
+      if (!isCurrent()) return
       if (!micResult) {
         setVadState('error')
         setError(mic.error || 'Không thể cấp quyền truy cập Microphone.')
@@ -245,6 +253,7 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
           ort.env.wasm.wasmPaths = vadBaseUrl
         },
         onSpeechStart: () => {
+          if (!isCurrent()) return
           if (isAssistantSpeakingRef.current || Date.now() < assistantCooldownUntilRef.current) {
             console.log(
               '[VAD] Ignored speech start: Assistant TTS is active (feedback loop suppression)'
@@ -266,6 +275,7 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
           setVadState('speaking')
         },
         onSpeechEnd: async (audio: Float32Array) => {
+          if (!isCurrent()) return
           if (isAssistantSpeakingRef.current || Date.now() < assistantCooldownUntilRef.current) {
             console.log(
               '[VAD] Ignored speech end segment: Assistant TTS is active (feedback loop suppression)'
@@ -321,6 +331,7 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
                 interactionId: currentInteractionId
               })
 
+              if (!isCurrent()) return
               recognizedText = sttResult.text ? sttResult.text.trim() : ''
               detectedLang = sttResult.language
               console.log(`[Voice Pipeline] STT result: "${recognizedText}"`)
@@ -358,6 +369,7 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
 
               try {
                 const execResult = await onVoiceCommand(recognizedText)
+                if (!isCurrent()) return
                 const t_agentEnd = Date.now()
                 const agentLatency = t_agentEnd - t_agentStart
                 const totalLatency = t_agentEnd - t_speechEnd
@@ -399,6 +411,7 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
                   }
 
                   const metrics = defaultLatencyTracker.getMetrics()
+                  if (!isCurrent()) return
                   setLatencyMetrics(metrics)
 
                   const totalWithTts = totalLatency + ttsLatency
@@ -422,6 +435,7 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
                   setVadState('success')
                 }
               } catch (agentErr) {
+                if (!isCurrent()) return
                 const agentErrMsg =
                   parseIpcError(agentErr).message || 'Lỗi xử lý yêu cầu qua Agent/Calendar.'
                 console.error('[Voice Pipeline] Agent execution error:', agentErrMsg)
@@ -434,13 +448,14 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
               setVadState('success')
             }
           } catch (sttErr: unknown) {
+            if (!isCurrent()) return
             const errMsg = parseIpcError(sttErr).message || 'Không thể nhận diện giọng nói.'
             console.error('[Voice Pipeline] STT error:', errMsg)
             defaultLatencyTracker.recordError('STT', errMsg)
             setError(errMsg)
             setVadState('error')
           } finally {
-            isProcessingRef.current = false
+            if (isCurrent()) isProcessingRef.current = false
           }
 
           // Gracefully return to listening indicator after 3 seconds
@@ -457,6 +472,7 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
           }, 3000)
         },
         onVADMisfire: () => {
+          if (!isCurrent()) return
           console.log('[VAD] Speech misfire ignored (< minSpeechMs)')
           setIsSpeechDetected(false)
           setVadState('listening')
@@ -471,6 +487,7 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
           processorType: 'auto'
         })
       } catch (workletError) {
+        if (!isCurrent()) return
         console.warn(
           '[VAD] AudioWorklet init failed, falling back to ScriptProcessor:',
           workletError
@@ -481,9 +498,14 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
         })
       }
 
+      if (!isCurrent()) {
+        await vadInstance.destroy()
+        return
+      }
       vadRef.current = vadInstance
       setVadState('listening')
     } catch (err: unknown) {
+      if (!isCurrent()) return
       await destroyVad()
       mic.stop()
       setVadState('error')
@@ -501,6 +523,7 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
   // Cleanup immediately on unmount
   useEffect(() => {
     return (): void => {
+      listenVersion.current += 1
       void destroyVad()
     }
   }, [destroyVad])
