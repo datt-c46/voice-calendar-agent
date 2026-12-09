@@ -1,7 +1,7 @@
 import { app, shell, BrowserWindow, nativeTheme, session } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
-import icon from '../../resources/icon.png?asset'
+import icon from '../../resources/calendar.png?asset'
 
 import { promises as fs } from 'node:fs'
 import { createBackendApi } from './backend/api'
@@ -38,12 +38,13 @@ function createWindow(): void {
     height: 720,
     minWidth: 360,
     minHeight: 560,
-    // Matches the renderer's paper colour (light/dark) so resizing never flashes another colour.
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#1b1a18' : '#f6f4ef',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0e2222' : '#f2fbf9',
     show: false,
     autoHideMenuBar: true,
-    title: 'Voice Calendar Agent',
-    ...(process.platform === 'linux' ? { icon } : {}),
+    title: 'Trợ lý Lịch nói',
+    // Use the branded calendar asset for the native window icon on every desktop platform.
+    // Windows otherwise falls back to the packaged executable/default Electron icon.
+    icon,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false,

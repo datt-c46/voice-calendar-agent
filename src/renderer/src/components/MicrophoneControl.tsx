@@ -1,9 +1,10 @@
-import React from 'react'
+import React, { useEffect } from 'react'
 import { useVoiceActivity, AgentExecutionResult } from '../hooks/useVoiceActivity'
 import { VoiceActivityIndicator } from './VoiceActivityIndicator'
 import { TranscriptionDisplay } from './TranscriptionDisplay'
 
 interface MicrophoneControlProps {
+  suspended?: boolean
   onVoiceCommand?: (text: string) => Promise<AgentExecutionResult | undefined>
   /** Signed out: listening would only produce errors. */
   disabled?: boolean
@@ -11,7 +12,8 @@ interface MicrophoneControlProps {
 
 export const MicrophoneControl: React.FC<MicrophoneControlProps> = ({
   onVoiceCommand,
-  disabled
+  disabled,
+  suspended
 }) => {
   const {
     vadState,
@@ -34,6 +36,10 @@ export const MicrophoneControl: React.FC<MicrophoneControlProps> = ({
     stopSpeaking,
     speakResponse
   } = useVoiceActivity({ onVoiceCommand })
+
+  useEffect(() => {
+    if (suspended) stop()
+  }, [suspended, stop])
 
   const isActive =
     vadState === 'listening' ||

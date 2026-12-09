@@ -102,13 +102,16 @@ describe(
       )
       assert.equal(await app.evaluate(`document.querySelector('.command-input').disabled`), true)
       assert.equal(await app.evaluate(`document.querySelector('.mic-btn-start').disabled`), true)
-      assert.match(await app.text(), /voice-backend • http:\/\/127\.0\.0\.1:\d+/i) // CSS upper-cases it
+      assert.equal(
+        await app.evaluate("document.querySelector('.brand').title"),
+        `Máy chủ: ${backend.url}`
+      )
     })
 
     it('signs in with the dev login', async () => {
-      await app.clickButton('Đăng nhập dev')
+      await app.clickButton('Đăng nhập thử')
       await app.waitFor(
-        `document.body.innerText.includes(${JSON.stringify(email)}) && document.body.innerText.includes('LỊCH LOCAL')`,
+        `document.body.innerText.includes(${JSON.stringify(email)}) && document.body.innerText.includes('Lịch nội bộ')`,
         'signed-in header'
       )
       assert.equal(await app.evaluate(`document.querySelector('.command-input').disabled`), false)
@@ -198,7 +201,7 @@ describe(
     it('shows a clear error while the server is down, then recovers', async () => {
       await backend.pause()
       const down = await ask('Ngày mai tôi có lịch gì?')
-      assert.match(down.text, /Không kết nối được tới server/)
+      assert.match(down.text, /Không kết nối được tới máy chủ/)
       await backend.restart()
       assert.equal((await ask('Ngày mai tôi có lịch gì?')).intent, 'LIST_EVENTS')
     })
@@ -235,7 +238,7 @@ describe(
     })
 
     it('signs in again and signs out', async () => {
-      await app.clickButton('Đăng nhập dev')
+      await app.clickButton('Đăng nhập thử')
       await app.waitFor(`document.body.innerText.includes('Đăng xuất')`, 'signed in')
       await app.clickButton('Đăng xuất')
       await app.waitFor(`document.body.innerText.includes('Đăng nhập bằng Google')`, 'signed out')

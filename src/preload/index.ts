@@ -4,6 +4,11 @@ import { AUTH_CHANGED_EVENT, IPC, type AuthStatusDTO, type CalendarAgentAPI } fr
 
 // Every call goes to the main process, which talks to voice-backend; tokens never reach the renderer.
 const api: CalendarAgentAPI = {
+  listConversations: (cursor) => ipcRenderer.invoke(IPC.listConversations, cursor),
+  listConversationMessages: (page) => ipcRenderer.invoke(IPC.listConversationMessages, page),
+  deleteConversation: (id) => ipcRenderer.invoke(IPC.deleteConversation, id),
+  getUserSettings: () => ipcRenderer.invoke(IPC.getUserSettings),
+  updateUserSettings: (patch) => ipcRenderer.invoke(IPC.updateUserSettings, patch),
   executeCommand: (request) => ipcRenderer.invoke(IPC.executeCommand, request),
   confirmAction: (actionId) => ipcRenderer.invoke(IPC.confirmAction, actionId),
   rejectAction: (actionId) => ipcRenderer.invoke(IPC.rejectAction, actionId),

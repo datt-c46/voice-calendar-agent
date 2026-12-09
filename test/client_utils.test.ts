@@ -85,7 +85,7 @@ describe('error codes', () => {
     )
     assert.deepEqual(parseIpcError(e), {
       code: 'STT_UNAVAILABLE',
-      message: 'Server chưa bật nhận dạng giọng nói.'
+      message: 'Máy chủ chưa bật nhận dạng giọng nói.'
     })
     const unknown = parseIpcError(new Error("Error invoking remote method 'x': Error: boom"))
     assert.deepEqual(unknown, { code: undefined, message: 'boom' })

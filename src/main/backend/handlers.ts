@@ -20,6 +20,7 @@ import type { BackendClient } from './backend-client'
 import type { BackendConfig } from './config'
 import { ApiError } from './http'
 import { LoginError } from './login'
+import { conversationId, pageCursor, settingsPatch } from './preference-input'
 
 /** Every `window.api` method except the event subscription; arguments come from the renderer and are untrusted. */
 export type IpcHandlers = {
@@ -208,6 +209,31 @@ export function createIpcHandlers(deps: HandlerDeps): IpcHandlers {
   }
 
   return {
+    listConversations: (arg) => guard(() => api.history.list(pageCursor(arg))),
+    listConversationMessages: (arg) =>
+      guard(() => {
+        if (!isRecord(arg)) throw new ApiError(400, 'VALIDATION_ERROR', 'Thiếu mã hội thoại.')
+        return api.history.messages(conversationId(arg.id), pageCursor(arg.cursor))
+      }),
+    deleteConversation: (arg) => guard(() => api.history.remove(conversationId(arg))),
+    getUserSettings: () => guard(async () => (await api.me.get()).settings),
+    updateUserSettings: (arg) =>
+      guard(async () => {
+        const patch = settingsPatch(arg)
+        const user = client.user
+        if (!user) throw new ApiError(401, 'UNAUTHORIZED', 'Chưa đăng nhập.')
+        if (typeof patch.ttsVoiceId === 'string') {
+          const list = await voices()
+          if (!list.items.some((v) => v.id === patch.ttsVoiceId && /^vi(?:[-_]|$)/i.test(v.lang))) {
+            throw new ApiError(400, 'VALIDATION_ERROR', 'Giọng tiếng Việt này không khả dụng.')
+          }
+          if (client.user?.id !== user.id)
+            throw new ApiError(401, 'UNAUTHORIZED', 'Phiên đã thay đổi.')
+        }
+        const result = await api.me.updateSettings(patch)
+        if ('ttsVoiceId' in patch) voicesCache = null
+        return result.settings
+      }),
     async executeCommand(arg) {
       if (!isRecord(arg) || typeof arg['text'] !== 'string') {
         return failure('VALIDATION_ERROR', 'Dữ liệu yêu cầu không hợp lệ.')

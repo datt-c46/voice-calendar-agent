@@ -105,9 +105,10 @@ async function capture(
   reports: ShotReport[]
 ): Promise<void> {
   for (const theme of THEMES) {
-    await app.cdp('Emulation.setEmulatedMedia', {
-      features: [{ name: 'prefers-color-scheme', value: theme }]
-    })
+    if ((await app.evaluate('document.documentElement.dataset.theme')) !== theme) {
+      await app.evaluate("document.querySelector('.theme-toggle').click()")
+      await app.waitFor(`document.documentElement.dataset.theme === '${theme}'`, 'theme applied')
+    }
     for (const size of SIZES) {
       await app.cdp('Emulation.setDeviceMetricsOverride', {
         width: size.width,
@@ -160,7 +161,7 @@ async function main(): Promise<void> {
     await app.waitFor(`document.body.innerText.includes('Đăng nhập bằng Google')`, 'sign-in screen')
     await capture(app, outDir, '1-signed-out', reports)
 
-    await app.clickButton('Đăng nhập dev')
+    await app.clickButton('Đăng nhập thử')
     await app.waitFor(`!document.querySelector('.command-input').disabled`, 'signed in')
     await ask(app, 'Tạo lịch họp nhóm dự án voice calendar ngày mai lúc 9 giờ')
     await ask(app, 'Tạo lịch ăn trưa với khách hàng ngày mai lúc 12 giờ')

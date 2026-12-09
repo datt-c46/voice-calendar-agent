@@ -1,6 +1,9 @@
-import React, { useState } from 'react'
+import React from 'react'
 
 interface CommandInputProps {
+  text: string
+  inputRef: React.Ref<HTMLInputElement>
+  onChange: (text: string) => void
   onSendCommand: (text: string) => void
   isProcessing: boolean
   /** Signed out: the agent cannot be reached. */
@@ -9,23 +12,17 @@ interface CommandInputProps {
 
 export const CommandInput: React.FC<CommandInputProps> = ({
   onSendCommand,
+  text,
+  onChange,
+  inputRef,
   isProcessing,
   disabled
 }) => {
-  const [text, setText] = useState('')
-
   const handleSubmit = (e: React.FormEvent): void => {
     e.preventDefault()
     if (!text.trim() || isProcessing || disabled) return
     onSendCommand(text.trim())
-    setText('')
-  }
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault()
-      handleSubmit(e)
-    }
+    onChange('')
   }
 
   return (
@@ -33,17 +30,15 @@ export const CommandInput: React.FC<CommandInputProps> = ({
       <form onSubmit={handleSubmit}>
         <div className="input-wrapper">
           <input
+            ref={inputRef}
             type="text"
             className="command-input"
             aria-label="Câu lệnh"
             placeholder={
-              disabled
-                ? 'Hãy đăng nhập để bắt đầu…'
-                : 'Nhập lệnh, ví dụ: Chiều mai lúc 3 giờ họp với A'
+              disabled ? 'Hãy đăng nhập để bắt đầu…' : 'Hỏi về lịch hoặc nhập việc cần lên lịch…'
             }
             value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={handleKeyDown}
+            onChange={(e) => onChange(e.target.value)}
             disabled={isProcessing || disabled}
             autoFocus
           />
@@ -57,7 +52,7 @@ export const CommandInput: React.FC<CommandInputProps> = ({
         </div>
       </form>
       <div className="input-hints">
-        <span>Gõ lệnh tự nhiên bằng tiếng Việt hoặc tiếng Anh</span>
+        <span>Gõ câu lệnh tự nhiên bằng tiếng Việt</span>
         <span>
           <kbd>Enter</kbd> để gửi
         </span>

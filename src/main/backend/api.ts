@@ -4,6 +4,9 @@ import type {
   BackendAuthStatus,
   CalendarEventDTO,
   CalendarStatusDTO,
+  ConversationMessage,
+  ConversationSummary,
+  CursorPage,
   SttResult,
   SttStatus,
   SynthesizeJson,
@@ -43,6 +46,20 @@ export function createBackendApi(client: BackendClient) {
       get: () => client.request<UserDTO>('GET', '/me'),
       updateSettings: (patch: Partial<UserDTO['settings']>) =>
         client.request<UserDTO>('PATCH', '/me/settings', patch)
+    },
+    history: {
+      list: (cursor?: string) =>
+        client.request<CursorPage<ConversationSummary>>(
+          'GET',
+          '/conversations' + pageQuery(cursor)
+        ),
+      messages: (id: string, cursor?: string) =>
+        client.request<CursorPage<ConversationMessage>>(
+          'GET',
+          `/conversations/${encodeURIComponent(id)}/messages${pageQuery(cursor)}`
+        ),
+      remove: (id: string) =>
+        client.request<void>('DELETE', `/conversations/${encodeURIComponent(id)}`)
     },
     agent: {
       command: (input: AgentCommandInput) =>
@@ -107,3 +124,7 @@ export function createBackendApi(client: BackendClient) {
 }
 
 export type BackendApi = ReturnType<typeof createBackendApi>
+
+function pageQuery(cursor?: string): string {
+  return cursor ? '?' + new URLSearchParams({ cursor }).toString() : ''
+}

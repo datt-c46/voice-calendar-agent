@@ -7,11 +7,14 @@ import { CommandInput } from './components/CommandInput'
 import { CommandSuggestions } from './components/CommandSuggestions'
 import { Header } from './components/Header'
 import { MicrophoneControl } from './components/MicrophoneControl'
+import { WorkspaceDialog, type WorkspacePanel } from './components/WorkspaceDialog'
+import { HistoryPanel } from './components/HistoryPanel'
+import { SettingsPanel } from './components/SettingsPanel'
 import { AgentExecutionResult } from './hooks/useVoiceActivity'
 import { defaultTtsService } from './services/tts/ttsService'
 import { spokenReply } from './services/tts/responseFormatter'
-import { choiceIdsOf, choiceText } from './utils/choices'
 import { createMockResponseStream } from './services/streaming'
+import { choiceIdsOf, choiceText } from './utils/choices'
 
 function formatCurrentTime(): string {
   return new Intl.DateTimeFormat('vi-VN', {
@@ -24,7 +27,10 @@ function formatCurrentTime(): string {
 let messageSeq = 0
 const nextId = (prefix: string): string => `${prefix}-${Date.now()}-${++messageSeq}`
 
-/** Reads the short spoken reply aloud through the TTS queue (voice-backend Piper, Web Speech as fallback). */
+/**
+ * Reads the reply aloud through the TTS queue (voice-backend voice, Web Speech as fallback): the backend's short
+ * spoken version (`speech`), not the full written message.
+ */
 function speakReply(response: AgentCommandResult): void {
   const text = spokenReply(response)
   if (!text) return
@@ -40,26 +46,28 @@ interface SendOptions {
   /** false when the voice pipeline (useVoiceActivity) speaks the answer itself. */
   speak?: boolean
   source?: 'text' | 'voice'
-  /** Id of the clicked answer button of the agent's question. */
+  /** Id(s) of the picked answer buttons of the agent's question. */
   choice?: string | string[]
 }
 
 export function App(): React.JSX.Element {
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: 'welcome-msg',
-      sender: 'assistant',
-      text: 'Xin chào! Tôi là Trợ lý Lịch trình (Voice Calendar Agent).\n\nỨng dụng chạy trên voice-backend: đăng nhập bằng Google để dùng Google Calendar của bạn (tài khoản dev dùng lịch local trên server). Sau đó bạn có thể nói, nhập lệnh hoặc chọn một câu lệnh mẫu.',
-      timestamp: formatCurrentTime()
-    }
-  ])
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    const saved = window.localStorage.getItem('voice-calendar-theme')
+    if (saved === 'dark' || saved === 'light') return saved
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  })
+  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [panel, setPanel] = useState<WorkspacePanel | null>(null)
+  const [draft, setDraft] = useState('')
+  const inputRef = useRef<HTMLInputElement>(null)
+  const accountRef = useRef<string | null>(null)
+  const threadVersion = useRef(0)
   const [auth, setAuth] = useState<AuthStatusDTO | null>(null)
   const [calendar, setCalendar] = useState<CalendarStatusDTO | null>(null)
   const [signingIn, setSigningIn] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
   /** Sent with every command so "có"/"không" answers and follow-ups stay in the same backend conversation. */
   const conversationIdRef = useRef<string | undefined>(undefined)
-  const signedInRef = useRef(false)
 
   const addAssistantMessage = useCallback((text: string): void => {
     setMessages((prev) => [
@@ -69,23 +77,35 @@ export function App(): React.JSX.Element {
   }, [])
 
   const refreshCalendar = useCallback(async (): Promise<void> => {
+    const account = accountRef.current
     try {
-      setCalendar(await window.api.getCalendarStatus())
+      const status = await window.api.getCalendarStatus()
+      if (accountRef.current === account) setCalendar(status)
     } catch (err) {
       console.warn('Failed to load calendar status:', parseIpcError(err).message)
-      setCalendar(null)
+      if (accountRef.current === account) setCalendar(null)
     }
   }, [])
 
   const applyAuth = useCallback(
     (status: AuthStatusDTO): void => {
       setAuth(status)
-      const wasSignedIn = signedInRef.current
-      signedInRef.current = status.isAuthenticated
+      const account = status.isAuthenticated ? status.userEmail : null
+      const changed = accountRef.current !== account
+      if (changed) {
+        accountRef.current = account
+        threadVersion.current++
+        conversationIdRef.current = undefined
+        setPanel(null)
+        setDraft('')
+        setMessages([])
+        setCalendar(null)
+        setIsProcessing(false)
+      }
       if (status.isAuthenticated) {
         void refreshCalendar()
         // TTS fell back to Web Speech while signed out: switch to the server voice now.
-        if (!wasSignedIn) void defaultTtsService.reinitialize()
+        if (changed) void defaultTtsService.reinitialize()
       } else {
         setCalendar(null)
         conversationIdRef.current = undefined
@@ -122,7 +142,7 @@ export function App(): React.JSX.Element {
         addAssistantMessage(
           res.calendarProvider === 'google'
             ? `Đã đăng nhập ${res.userEmail ?? ''}. Các lệnh sẽ thao tác trực tiếp trên Google Calendar.`
-            : `Đã đăng nhập ${res.userEmail ?? ''}. Đang dùng lịch local trên server.`
+            : 'Đã đăng nhập. Bạn đang dùng lịch nội bộ.'
         )
       }
     } catch (err) {
@@ -136,7 +156,7 @@ export function App(): React.JSX.Element {
     try {
       defaultTtsService.stop()
       applyAuth(await window.api.signOut())
-      addAssistantMessage('Đã đăng xuất khỏi voice-backend.')
+      addAssistantMessage('Đã đăng xuất.')
     } catch (err) {
       addAssistantMessage(`Đăng xuất thất bại: ${parseIpcError(err).message}`)
     }
@@ -148,7 +168,7 @@ export function App(): React.JSX.Element {
     addAssistantMessage(
       res.error
         ? `Không ngắt được Google: ${res.errorMessage}`
-        : 'Đã thu hồi quyền Google. Lịch chuyển sang lịch local trên server.'
+        : 'Đã ngắt kết nối Google. Bạn đang dùng lịch nội bộ.'
     )
   }
 
@@ -200,6 +220,7 @@ export function App(): React.JSX.Element {
   const handleSendCommand = useCallback(
     async (text: string, options: SendOptions = {}): Promise<AgentExecutionResult | undefined> => {
       const { speak = true, source = 'text', choice } = options
+      const version = threadVersion.current
       setMessages((prev) => [
         ...prev,
         { id: nextId('user'), sender: 'user', text, timestamp: formatCurrentTime() }
@@ -213,9 +234,11 @@ export function App(): React.JSX.Element {
           ...(conversationId ? { conversationId } : {}),
           ...(choice ? { choice } : {})
         })
+        if (version !== threadVersion.current) return
         handleAgentResult(response, speak)
         return response
       } catch (err) {
+        if (version !== threadVersion.current) return
         const { code, message } = parseIpcError(err)
         addAssistantMessage(`Đã xảy ra lỗi khi gửi yêu cầu: ${message}`)
         return {
@@ -226,39 +249,50 @@ export function App(): React.JSX.Element {
           error: { code: code ?? 'CLIENT_ERROR' }
         }
       } finally {
-        setIsProcessing(false)
+        if (version === threadVersion.current) setIsProcessing(false)
       }
     },
     [addAssistantMessage, handleAgentResult]
   )
 
+  const accountEmail = auth?.userEmail
   const handleVoiceCommand = useCallback(
     // useVoiceActivity speaks the answer itself: do not synthesize it twice.
-    (text: string) => handleSendCommand(text, { speak: false, source: 'voice' }),
-    [handleSendCommand]
+    async (text: string) => {
+      if (!accountEmail || accountEmail !== accountRef.current) return
+      return handleSendCommand(text, { speak: false, source: 'voice' })
+    },
+    [accountEmail, handleSendCommand]
   )
 
-  /** A click on an answer button of the agent's "which event?" question. */
+  /** A click on the answer button(s) of the agent's "which event?" question. */
   const handleChoose = (choices: AgentChoiceDTO[], picked: AgentChoiceDTO[]): void => {
     if (picked.length === 0) return
     void handleSendCommand(choiceText(choices, picked), { choice: choiceIdsOf(picked) })
   }
 
   const handlePendingAction = async (actionId: string, confirm: boolean): Promise<void> => {
+    const version = threadVersion.current
     setIsProcessing(true)
     try {
       const response = confirm
         ? await window.api.confirmAction(actionId)
         : await window.api.rejectAction(actionId)
-      handleAgentResult(response, true, actionId)
+      if (version === threadVersion.current) handleAgentResult(response, true, actionId)
     } catch (err) {
-      addAssistantMessage(`Đã xảy ra lỗi: ${parseIpcError(err).message}`)
+      if (version === threadVersion.current)
+        addAssistantMessage(`Đã xảy ra lỗi: ${parseIpcError(err).message}`)
     } finally {
-      setIsProcessing(false)
+      if (version === threadVersion.current) setIsProcessing(false)
     }
   }
 
   const signedIn = auth?.isAuthenticated === true
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    window.localStorage.setItem('voice-calendar-theme', theme)
+  }, [theme])
 
   return (
     <div className="app-container">
@@ -271,9 +305,13 @@ export function App(): React.JSX.Element {
         onCancelSignIn={() => void window.api.cancelSignIn()}
         onSignOut={() => void handleSignOut()}
         onDisconnectGoogle={() => void handleDisconnectGoogle()}
+        theme={theme}
+        onOpenPanel={setPanel}
+        onToggleTheme={() => setTheme((current) => (current === 'dark' ? 'light' : 'dark'))}
       />
 
       <ChatFeed
+        signedIn={signedIn}
         isProcessing={isProcessing}
         messages={messages}
         onConfirmAction={(id) => void handlePendingAction(id, true)}
@@ -282,18 +320,52 @@ export function App(): React.JSX.Element {
       />
 
       {/* DOM order = Tab order = visual order at every width (see the grid in main.css). */}
-      <MicrophoneControl disabled={!signedIn} onVoiceCommand={handleVoiceCommand} />
+      <MicrophoneControl
+        key={auth?.userEmail ?? 'guest'}
+        suspended={panel !== null}
+        disabled={!signedIn}
+        onVoiceCommand={handleVoiceCommand}
+      />
 
       <CommandSuggestions
         disabled={isProcessing || !signedIn}
-        onSelectSuggestion={(text) => void handleSendCommand(text)}
+        onSelectSuggestion={(text) => {
+          setDraft(text)
+          inputRef.current?.focus()
+        }}
       />
 
       <CommandInput
+        text={draft}
+        onChange={setDraft}
+        inputRef={inputRef}
         disabled={!signedIn}
         isProcessing={isProcessing}
         onSendCommand={(text) => void handleSendCommand(text)}
       />
+      {signedIn && panel && (
+        <WorkspaceDialog
+          key={auth?.userEmail}
+          title={panel === 'history' ? 'Lịch sử hội thoại' : 'Cài đặt'}
+          onClose={() => setPanel(null)}
+        >
+          {panel === 'history' ? (
+            <HistoryPanel
+              onDeleted={(id) => {
+                if (accountRef.current === auth?.userEmail && conversationIdRef.current === id) {
+                  threadVersion.current++
+                  conversationIdRef.current = undefined
+                  setMessages([])
+                  setIsProcessing(false)
+                  defaultTtsService.stop()
+                }
+              }}
+            />
+          ) : (
+            <SettingsPanel onSaved={() => void refreshCalendar()} />
+          )}
+        </WorkspaceDialog>
+      )}
     </div>
   )
 }

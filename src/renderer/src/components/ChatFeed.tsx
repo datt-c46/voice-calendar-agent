@@ -23,6 +23,7 @@ export interface ChatMessage {
 }
 
 interface ChatFeedProps {
+  signedIn: boolean
   messages: ChatMessage[]
   isProcessing: boolean
   onConfirmAction?: (actionId: string) => void
@@ -34,6 +35,7 @@ interface ChatFeedProps {
 const STICK_THRESHOLD = 48
 
 export const ChatFeed: React.FC<ChatFeedProps> = ({
+  signedIn,
   messages,
   isProcessing,
   onConfirmAction,
@@ -87,6 +89,23 @@ export const ChatFeed: React.FC<ChatFeedProps> = ({
 
   return (
     <main ref={feedRef} className="chat-feed" aria-label="Hội thoại">
+      {messages.length === 0 && (
+        <section className="chat-empty">
+          <span className="voice-mark" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+            <i />
+            <i />
+          </span>
+          <h2>{signedIn ? 'Bạn muốn lên lịch gì?' : 'Bắt đầu với lịch của bạn'}</h2>
+          <p>
+            {signedIn
+              ? 'Nói hoặc gõ một câu, chẳng hạn “Ngày mai tôi có lịch gì?”'
+              : 'Đăng nhập để xem lịch, đặt cuộc hẹn hoặc tìm thời gian rảnh bằng giọng nói.'}
+          </p>
+        </section>
+      )}
       <div className="chat-log" role="log" aria-live="polite">
         {messages.map((msg, index) => {
           // Only the newest question can still be answered: the backend forgets older ones.
@@ -148,7 +167,7 @@ export const ChatFeed: React.FC<ChatFeedProps> = ({
               <div className="message-meta">
                 {msg.intent && (
                   <>
-                    <span className="intent-tag" data-intent={msg.intent} title={msg.intent}>
+                    <span className="intent-tag" data-intent={msg.intent}>
                       {intentLabel(msg.intent)}
                     </span>
                     <span aria-hidden="true">·</span>
