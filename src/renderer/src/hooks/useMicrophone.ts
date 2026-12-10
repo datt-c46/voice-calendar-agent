@@ -10,8 +10,29 @@ export interface UseMicrophoneReturn {
   error: string | null
 }
 
+/**
+ * Whether `start()` can hand back the stream it already holds instead of asking for a new one: only while capture is
+ * active and the stream still has a live audio track (stopping the VAD also stops the tracks of the stream it used).
+ */
+export function canReuseStream(
+  status: MicrophoneStatus,
+  tracks: ReadonlyArray<{ readyState: string }> | null
+): boolean {
+  return (
+    (status === 'listening' || status === 'requesting') &&
+    tracks !== null &&
+    tracks.some((track) => track.readyState === 'live')
+  )
+}
+
 export function useMicrophone(): UseMicrophoneReturn {
-  const [status, setStatus] = useState<MicrophoneStatus>('idle')
+  const [status, setStatusState] = useState<MicrophoneStatus>('idle')
+  // Read by start/stop: callers may hold a start/stop created before the last status change.
+  const statusRef = useRef<MicrophoneStatus>('idle')
+  const setStatus = useCallback((next: MicrophoneStatus): void => {
+    statusRef.current = next
+    setStatusState(next)
+  }, [])
   const [audioLevel, setAudioLevel] = useState<number>(0)
   const [error, setError] = useState<string | null>(null)
 
@@ -79,12 +100,15 @@ export function useMicrophone(): UseMicrophoneReturn {
     stream: MediaStream
     audioContext: AudioContext
   } | null> => {
-    // Guard: Prevent double-start if already listening or requesting
-    if (status === 'listening' || status === 'requesting') {
-      return streamRef.current && audioCtxRef.current
-        ? { stream: streamRef.current, audioContext: audioCtxRef.current }
-        : null
+    // Guard: Prevent double-start if already listening or requesting (a stopped stream is acquired again)
+    if (
+      canReuseStream(statusRef.current, streamRef.current?.getAudioTracks() ?? null) &&
+      streamRef.current &&
+      audioCtxRef.current
+    ) {
+      return { stream: streamRef.current, audioContext: audioCtxRef.current }
     }
+    if (statusRef.current === 'requesting') return null
 
     setStatus('requesting')
     setError(null)
@@ -188,17 +212,17 @@ export function useMicrophone(): UseMicrophoneReturn {
 
       return null
     }
-  }, [status, cleanupResources])
+  }, [cleanupResources, setStatus])
 
   const stop = useCallback((): void => {
     // Guard: Prevent double-stop if already stopped or idle
-    if (status === 'stopped' || status === 'idle') {
+    if (statusRef.current === 'stopped' || statusRef.current === 'idle') {
       return
     }
 
     cleanupResources()
     setStatus('stopped')
-  }, [status, cleanupResources])
+  }, [cleanupResources, setStatus])
 
   // Cleanup immediately when unmounting
   useEffect(() => {

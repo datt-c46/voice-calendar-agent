@@ -25,7 +25,11 @@ const VAD_VIEWS: Record<VadState, VadView> = {
     mainText: 'Micro sẵn sàng',
     subText: 'Bấm “Bắt đầu nghe” để ra lệnh bằng giọng nói'
   },
-  initializing: { tone: 'busy', mainText: 'Đang khởi động…', subText: 'Đang tải mô hình VAD' },
+  initializing: {
+    tone: 'busy',
+    mainText: 'Đang khởi động…',
+    subText: 'Đang chuẩn bị bộ nhận biết giọng nói'
+  },
   listening: { tone: 'active', mainText: 'Đang nghe', subText: 'Chưa phát hiện giọng nói' },
   speaking: { tone: 'live', mainText: 'Đang thu giọng nói', subText: 'Phát hiện giọng nói' },
   'speech-ended': { tone: 'ok', mainText: 'Đã thu xong', subText: 'Sẵn sàng cho lệnh tiếp theo' },
