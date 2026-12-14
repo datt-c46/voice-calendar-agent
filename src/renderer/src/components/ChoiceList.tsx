@@ -85,7 +85,7 @@ export const ChoiceList: React.FC<ChoiceListProps> = ({
             >
               {picked.length > 0
                 ? `${verb} ${picked.length} lịch đã chọn`
-                : `Tick lịch cần ${verb.toLowerCase()}`}
+                : `Đánh dấu lịch cần ${verb.toLowerCase()}`}
             </button>
             <button
               className="pending-btn reject"

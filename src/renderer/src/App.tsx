@@ -15,6 +15,7 @@ import { defaultTtsService } from './services/tts/ttsService'
 import { spokenReply } from './services/tts/responseFormatter'
 import { createMockResponseStream } from './services/streaming'
 import { choiceIdsOf, choiceText } from './utils/choices'
+import { sessionEndedNotice, settlePendingActions } from './utils/chatState'
 
 function formatCurrentTime(): string {
   return new Intl.DateTimeFormat('vi-VN', {
@@ -62,6 +63,8 @@ export function App(): React.JSX.Element {
   const inputRef = useRef<HTMLInputElement>(null)
   const accountRef = useRef<string | null>(null)
   const threadVersion = useRef(0)
+  /** Set while the user's own sign-out runs, so it is not reported as an expired session. */
+  const signingOutRef = useRef(false)
   const [auth, setAuth] = useState<AuthStatusDTO | null>(null)
   const [calendar, setCalendar] = useState<CalendarStatusDTO | null>(null)
   const [signingIn, setSigningIn] = useState(false)
@@ -93,12 +96,28 @@ export function App(): React.JSX.Element {
       const account = status.isAuthenticated ? status.userEmail : null
       const changed = accountRef.current !== account
       if (changed) {
+        const notice = sessionEndedNotice(
+          accountRef.current,
+          status.isAuthenticated,
+          signingOutRef.current
+        )
         accountRef.current = account
         threadVersion.current++
         conversationIdRef.current = undefined
         setPanel(null)
         setDraft('')
-        setMessages([])
+        setMessages(
+          notice
+            ? [
+                {
+                  id: nextId('asst'),
+                  sender: 'assistant',
+                  text: notice,
+                  timestamp: formatCurrentTime()
+                }
+              ]
+            : []
+        )
         setCalendar(null)
         setIsProcessing(false)
       }
@@ -153,12 +172,15 @@ export function App(): React.JSX.Element {
   }
 
   const handleSignOut = async (): Promise<void> => {
+    signingOutRef.current = true
     try {
       defaultTtsService.stop()
       applyAuth(await window.api.signOut())
       addAssistantMessage('Đã đăng xuất.')
     } catch (err) {
       addAssistantMessage(`Đăng xuất thất bại: ${parseIpcError(err).message}`)
+    } finally {
+      signingOutRef.current = false
     }
   }
 
@@ -180,18 +202,11 @@ export function App(): React.JSX.Element {
         response.requiresConfirmation && response.pendingAction
           ? response.pendingAction.id
           : undefined
-      // A yes/no answer (button, text or voice) settles every pending question shown so far.
-      const settlesAll = response.intent === 'CONFIRM_ACTION' || response.intent === 'REJECT_ACTION'
-      const settled = response.intent !== 'ERROR'
+      const asksChoice = response.choices !== undefined && response.choices.length > 0
+      const opensQuestion = pendingActionId !== undefined || asksChoice
 
       setMessages((prev) => [
-        ...prev.map((m) =>
-          m.pendingActionId &&
-          !m.actionResolved &&
-          (settlesAll || (settled && m.pendingActionId === resolvedActionId))
-            ? { ...m, actionResolved: true }
-            : m
-        ),
+        ...settlePendingActions(prev, { intent: response.intent, opensQuestion, resolvedActionId }),
         {
           id: nextId('asst'),
           sender: 'assistant',
@@ -200,7 +215,7 @@ export function App(): React.JSX.Element {
           timestamp: formatCurrentTime(),
           ...(response.events ? { events: response.events } : {}),
           ...(pendingActionId ? { pendingActionId } : {}),
-          ...(response.choices && response.choices.length > 0
+          ...(asksChoice
             ? { choices: response.choices, choiceMode: response.choiceMode ?? 'single' }
             : {})
         }

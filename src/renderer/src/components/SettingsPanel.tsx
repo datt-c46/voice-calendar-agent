@@ -175,8 +175,8 @@ function SettingsForm({
         />
         <p id={id + '-zone-hint'} className="settings-hint" aria-live="polite">
           {zoneInvalid
-            ? 'Múi giờ không hợp lệ. Hãy nhập tên IANA, ví dụ: Asia/Ho_Chi_Minh.'
-            : 'Nhập tên múi giờ IANA, ví dụ: Asia/Ho_Chi_Minh.'}
+            ? 'Múi giờ không hợp lệ. Hãy nhập theo dạng Khu_vực/Thành_phố, ví dụ: Asia/Ho_Chi_Minh.'
+            : 'Nhập theo dạng Khu_vực/Thành_phố, ví dụ: Asia/Ho_Chi_Minh.'}
         </p>
       </div>
 

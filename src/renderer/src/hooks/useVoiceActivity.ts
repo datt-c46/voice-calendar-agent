@@ -9,6 +9,7 @@ import { TTSQueueProgress } from '../services/tts/types'
 import { defaultLatencyTracker, LatencyMetrics } from '../services/telemetry'
 import { parseIpcError } from '../../../shared/errors'
 import { vadAssetBaseUrl } from '../utils/vadAssets'
+import { stateAfterPlayback } from '../utils/voiceState'
 import type { AgentCommandResult } from '../../../shared/ipc'
 
 export type VadState =
@@ -178,7 +179,7 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
           const stream = createMockResponseStream(spoken, { chunkDelayMs: 30 })
           await defaultTtsService.speakStream(stream)
         } finally {
-          setVadState('success')
+          setVadState(stateAfterPlayback(vadRef.current !== null))
         }
       }
     },
