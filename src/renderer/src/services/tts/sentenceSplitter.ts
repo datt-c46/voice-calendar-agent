@@ -1,7 +1,7 @@
 /**
  * Sentence Segmentation Module for Text-to-Speech (Milestone 3.2).
  *
- * Accurately segments conversational Vietnamese and English text into discrete sentences,
+ * Accurately segments conversational Vietnamese, English and Chinese text into discrete sentences,
  * protecting decimals (3.5 giờ), times (15:30), abbreviations (TP., TS., v.v.), and ellipsis.
  */
 
@@ -67,11 +67,11 @@ export function splitIntoSentences(text: string): string[] {
 
   // 5. Replace newline breaks that are preceded by sentence terminators with space,
   // or convert isolated newlines to sentence terminators
-  sanitized = sanitized.replace(/([.?!…])\n+/g, '$1 ')
+  sanitized = sanitized.replace(/([.?!…。？！])\n+/g, '$1 ')
   sanitized = sanitized.replace(/\n+/g, '. ')
 
-  // 6. Split on sentence delimiters (. ? ! …) followed by whitespace or end of string
-  const rawSegments = sanitized.split(/(?<=[.?!…])\s+/)
+  // 6. Split on sentence delimiters (. ? ! …) followed by whitespace, and after Chinese ones (no space follows)
+  const rawSegments = sanitized.split(/(?<=[.?!…])\s+|(?<=[。？！])(?![。？！”’」])/)
 
   const sentences: string[] = []
 

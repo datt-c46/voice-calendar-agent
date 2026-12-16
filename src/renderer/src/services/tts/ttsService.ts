@@ -3,7 +3,9 @@ import { WebSpeechTtsProvider } from './webSpeechProvider'
 import { PiperTtsProvider } from './piperProvider'
 import { MockTtsProvider } from './mockTtsProvider'
 import { formatAgentResponse } from './responseFormatter'
-import { selectVietnameseVoice } from './speechFormatter'
+import { selectVoice } from './speechFormatter'
+import { text as texts } from '../../../../shared/i18n'
+import { deviceSettings } from '../../utils/deviceSettings'
 import { TTSQueue } from './ttsQueue'
 import { SpeakOptions, SpeakStreamOptions, TTSStatus, TTSVoice } from './types'
 import { IResponseStream } from '../streaming/types'
@@ -19,18 +21,24 @@ function hasPiperApi(): boolean {
   )
 }
 
+/** Speed, volume and speaker from the settings of this machine. */
+function chosenSound(): Pick<SpeakOptions, 'rate' | 'volume' | 'speakerId'> {
+  const { speechRate, speechVolume, speakerId } = deviceSettings()
+  return { rate: speechRate, volume: speechVolume, speakerId }
+}
+
 /**
  * High-level Text-To-Speech Service (Milestone 3.2 + Piper Integration).
  *
  * Coordinates provider lifecycle (Piper Neural TTS, Web Speech API, Mock),
- * Vietnamese voice selection, response formatting, sequential TTS queue management,
+ * voice selection for the chosen language, response formatting, sequential TTS queue management,
  * and state notifications.
  */
 export class TextToSpeechService {
   private provider: ITextToSpeechProvider
   private queue: TTSQueue
   private selectedVoice: TTSVoice | null = null
-  private isVietnameseSupported = false
+  private speaksLanguage = false
   private warning: string | null = null
   private error: string | null = null
   private latencyMs: number | null = null
@@ -138,16 +146,19 @@ export class TextToSpeechService {
     await this.initialize()
   }
 
+  /** Picks the voice of the chosen language; call it again when the language changes. */
   public async refreshVoices(): Promise<void> {
     const voices = await this.provider.getVoices()
-    const selection = selectVietnameseVoice(voices)
+    const selection = selectVoice(voices, texts().voiceLocale)
 
     this.selectedVoice = selection.voice
-    this.isVietnameseSupported = selection.isVietnamese
-    this.warning = selection.warning
+    // The server picks a voice that speaks the language of each text by itself.
+    const server = this.provider.id === 'piper-tts'
+    this.speaksLanguage = server || selection.speaksLanguage
+    this.warning = server ? null : selection.warning
 
     console.log(
-      `[TTS] Selected voice: ${this.selectedVoice?.name || 'none'} (${this.selectedVoice?.lang || 'none'}). Vietnamese supported: ${this.isVietnameseSupported}`
+      `[TTS] Selected voice: ${this.selectedVoice?.name || 'none'} (${this.selectedVoice?.lang || 'none'}). speaks the language: ${this.speaksLanguage}`
     )
     if (this.warning) {
       console.warn(`[TTS] Warning: ${this.warning}`)
@@ -174,9 +185,10 @@ export class TextToSpeechService {
     this.latencyMs = null
 
     const resolvedOptions: SpeakOptions = {
+      ...chosenSound(),
       ...options,
       voice: options?.voice || this.selectedVoice,
-      lang: options?.lang || this.selectedVoice?.lang || 'vi-VN'
+      lang: options?.lang || texts().voiceLocale
     }
 
     try {
@@ -203,9 +215,10 @@ export class TextToSpeechService {
     this.latencyMs = null
 
     const resolvedOptions: SpeakStreamOptions = {
+      ...chosenSound(),
       ...options,
       voice: options?.voice || this.selectedVoice,
-      lang: options?.lang || this.selectedVoice?.lang || 'vi-VN'
+      lang: options?.lang || texts().voiceLocale
     }
 
     try {
@@ -247,7 +260,7 @@ export class TextToSpeechService {
       providerId: this.provider.id,
       providerName: this.provider.name,
       selectedVoice: this.selectedVoice,
-      isVietnameseSupported: this.isVietnameseSupported,
+      speaksLanguage: this.speaksLanguage,
       warning: this.warning,
       error: this.error || queueStatus.error,
       latencyMs: this.latencyMs,

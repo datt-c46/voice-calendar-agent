@@ -1,18 +1,21 @@
-import type { CalendarAgentAPI } from '../../../../shared/ipc'
+import type { CalendarAgentAPI, PiperSynthesizeResult } from '../../../../shared/ipc'
+import { getLang, text as texts } from '../../../../shared/i18n'
 import { ITextToSpeechProvider } from './ITextToSpeechProvider'
 import { SpeakOptions, TTSVoice } from './types'
+import { routeToSpeaker } from '../../utils/audioOutput'
+import { isGeminiVoice } from '../../utils/voices'
 
 /** voice-backend rejects texts over TTS_MAX_CHARS (default 1000). */
 export const MAX_TTS_CHARS = 900
 
 /** Voice shown when the server list is unavailable; never sent to the server (it picks the user's voice). */
-const SERVER_DEFAULT_VOICE: TTSVoice = {
+const serverDefaultVoice = (): TTSVoice => ({
   id: 'server-default',
-  name: 'Giọng mặc định của server',
-  lang: 'vi-VN',
+  name: texts().voice.serverVoice,
+  lang: texts().voiceLocale,
   isDefault: true,
   localService: false
-}
+})
 
 // Safe access to window.api in both renderer and node/test environments.
 function getWindowApi(): CalendarAgentAPI | undefined {
@@ -20,15 +23,17 @@ function getWindowApi(): CalendarAgentAPI | undefined {
   return undefined
 }
 
+const volumeOf = (options?: SpeakOptions): number => Math.max(0, Math.min(1, options?.volume ?? 1))
+
 /** Splits text into pieces of at most `max` chars, preferring sentence, then word boundaries. */
 export function chunkTextForTts(text: string, max = MAX_TTS_CHARS): string[] {
   const chunks: string[] = []
   let rest = text.trim()
   while (rest.length > max) {
     const head = rest.slice(0, max + 1)
-    let cut = Math.max(head.lastIndexOf('. '), head.lastIndexOf('! '), head.lastIndexOf('? '))
+    let cut = Math.max(...['. ', '! ', '? ', '。', '！', '？'].map((end) => head.lastIndexOf(end)))
     if (cut > 0) cut += 1
-    else cut = Math.max(head.lastIndexOf(', '), head.lastIndexOf('; '))
+    else cut = Math.max(...[', ', '; ', '，', '；'].map((end) => head.lastIndexOf(end)))
     if (cut <= 0) cut = head.lastIndexOf(' ')
     if (cut <= 0) cut = max
     chunks.push(rest.slice(0, cut).trim())
@@ -72,7 +77,7 @@ export class PiperTtsProvider implements ITextToSpeechProvider {
     if (this.cachedVoices && this.cachedVoices.length > 0) return this.cachedVoices
 
     const api = getWindowApi()
-    if (!api?.getPiperVoices) return [SERVER_DEFAULT_VOICE]
+    if (!api?.getPiperVoices) return [serverDefaultVoice()]
 
     try {
       const voices = await api.getPiperVoices()
@@ -89,7 +94,7 @@ export class PiperTtsProvider implements ITextToSpeechProvider {
     } catch (err) {
       console.warn('[PiperTtsProvider] Failed to fetch server voices:', err)
     }
-    return [SERVER_DEFAULT_VOICE]
+    return [serverDefaultVoice()]
   }
 
   public async speak(text: string, options?: SpeakOptions): Promise<void> {
@@ -110,11 +115,13 @@ export class PiperTtsProvider implements ITextToSpeechProvider {
       for (const chunk of chunkTextForTts(trimmed)) {
         const result = await api.piperSynthesize({
           text: chunk,
+          language: getLang(),
           ...(options?.rate !== undefined && options.rate !== 1 ? { rate: options.rate } : {})
         })
         if (generation !== this.generation) return // stopped while synthesizing
         if (!result?.audioBase64) throw new Error('Piper TTS returned empty audio payload.')
-        await this.playAudioFromBase64(result.audioBase64, result.mimeType, options)
+        options?.onVoice?.(result.voiceId)
+        await this.play(result, options)
         if (generation !== this.generation) return
       }
     } catch (err: unknown) {
@@ -141,82 +148,71 @@ export class PiperTtsProvider implements ITextToSpeechProvider {
     return this.audioContext
   }
 
-  private playAudioFromBase64(
-    base64: string,
-    mimeType = 'audio/wav',
-    options?: SpeakOptions
-  ): Promise<void> {
-    const byteCharacters = atob(base64.replace(/\s+/g, ''))
-    const arrayBuffer = new ArrayBuffer(byteCharacters.length)
-    const byteArray = new Uint8Array(arrayBuffer)
-    for (let i = 0; i < byteCharacters.length; i++) {
-      byteArray[i] = byteCharacters.charCodeAt(i)
-    }
+  private play(result: PiperSynthesizeResult, options?: SpeakOptions): Promise<void> {
+    const binary = atob(result.audioBase64.replace(/\s+/g, ''))
+    const audioData = new ArrayBuffer(binary.length)
+    const bytes = new Uint8Array(audioData)
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
 
-    const ctx = this.getAudioContext()
-
-    // 1. Primary: Web Audio API playback (the server already applied the speaking rate)
-    if (ctx) {
-      return new Promise<void>((resolve) => {
-        this.pendingResolve = resolve
-        ctx.decodeAudioData(
-          arrayBuffer.slice(0),
-          (audioBuffer) => {
-            if (this.pendingResolve !== resolve) return // stopped while decoding
-            const source = ctx.createBufferSource()
-            source.buffer = audioBuffer
-
-            const gainNode = ctx.createGain()
-            const vol = options?.volume !== undefined ? options.volume : 1.0
-            gainNode.gain.value = Math.max(0, Math.min(1, vol))
-
-            source.connect(gainNode)
-            gainNode.connect(ctx.destination)
-
-            this.currentSource = source
-            this.speaking = true
-            options?.onStart?.()
-
-            source.onended = () => {
-              this.speaking = false
-              if (this.currentSource === source) this.currentSource = null
-              this.settle(resolve)
-              options?.onEnd?.()
-            }
-
-            source.start(0)
-          },
-          (decodeErr) => {
-            console.warn(
-              '[PiperTtsProvider] decodeAudioData error, falling back to Audio element:',
-              decodeErr
-            )
-            this.fallbackAudioElementPlay(arrayBuffer, mimeType, options, resolve)
-          }
-        )
-      })
-    }
-
-    // 2. Secondary fallback: HTMLAudioElement
+    // The server applies the speaking rate, but not to Gemini's voices: an audio element speeds those up without
+    // raising their pitch. Everything else plays through Web Audio.
+    const speed = isGeminiVoice(result.voiceId ?? '') ? (options?.rate ?? 1) : 1
+    const ctx = speed === 1 ? this.getAudioContext() : null
     return new Promise<void>((resolve) => {
       this.pendingResolve = resolve
-      this.fallbackAudioElementPlay(arrayBuffer, mimeType, options, resolve)
+      if (ctx) void this.playInContext(ctx, audioData, result.mimeType, options, resolve)
+      else void this.playInElement(audioData, result.mimeType, speed, options, resolve)
     })
   }
 
-  /** Resolves a playback promise once (stop() also resolves it so the queue never hangs). */
-  private settle(resolve: () => void): void {
-    if (this.pendingResolve === resolve) this.pendingResolve = null
-    resolve()
-  }
-
-  private fallbackAudioElementPlay(
+  private async playInContext(
+    ctx: AudioContext,
     audioData: ArrayBuffer,
     mimeType: string,
     options: SpeakOptions | undefined,
     resolve: () => void
-  ): void {
+  ): Promise<void> {
+    try {
+      await routeToSpeaker(ctx, options?.speakerId ?? '')
+      const audioBuffer = await ctx.decodeAudioData(audioData.slice(0))
+      if (this.pendingResolve !== resolve) return // stopped meanwhile
+      const source = ctx.createBufferSource()
+      source.buffer = audioBuffer
+      const gainNode = ctx.createGain()
+      gainNode.gain.value = volumeOf(options)
+      source.connect(gainNode)
+      gainNode.connect(ctx.destination)
+
+      this.currentSource = source
+      this.speaking = true
+      options?.onStart?.()
+
+      source.onended = () => {
+        if (this.currentSource === source) {
+          this.currentSource = null
+          this.speaking = false
+        }
+        this.settle(resolve)
+        options?.onEnd?.()
+      }
+      source.start(0)
+    } catch (err) {
+      if (this.pendingResolve !== resolve) return
+      console.warn('[PiperTtsProvider] Web Audio failed, using an audio element:', err)
+      await this.playInElement(audioData, mimeType, 1, options, resolve)
+    }
+  }
+
+  private async playInElement(
+    audioData: ArrayBuffer,
+    mimeType: string,
+    speed: number,
+    options: SpeakOptions | undefined,
+    resolve: () => void
+  ): Promise<void> {
+    let audio: HTMLAudioElement | null = null
     const finish = (): void => {
+      if (this.currentAudio !== audio) return // stopped: stop() has cleaned up already
       this.cleanupCurrentAudio()
       options?.onEnd?.()
       this.settle(resolve)
@@ -224,25 +220,30 @@ export class PiperTtsProvider implements ITextToSpeechProvider {
     try {
       const blobUrl = URL.createObjectURL(new Blob([audioData], { type: mimeType || 'audio/wav' }))
       this.currentBlobUrl = blobUrl
-      const audio = new Audio(blobUrl)
+      audio = new Audio(blobUrl)
       this.currentAudio = audio
-
-      const vol = options?.volume !== undefined ? options.volume : 1.0
-      audio.volume = Math.max(0, Math.min(1, vol))
-
+      audio.volume = volumeOf(options)
+      audio.defaultPlaybackRate = speed // loading the audio resets `playbackRate` to this one
+      audio.playbackRate = speed
+      audio.preservesPitch = true
       audio.onplay = () => {
         this.speaking = true
         options?.onStart?.()
       }
       audio.onended = finish
       audio.onerror = finish
-      audio.play().catch((playErr) => {
-        console.warn('[PiperTtsProvider] audio.play() promise catch:', playErr)
-        finish()
-      })
-    } catch {
+      await routeToSpeaker(audio, options?.speakerId ?? '')
+      if (this.currentAudio === audio) await audio.play()
+    } catch (err) {
+      console.warn('[PiperTtsProvider] Playback failed:', err)
       finish()
     }
+  }
+
+  /** Resolves a playback promise once (stop() also resolves it so the queue never hangs). */
+  private settle(resolve: () => void): void {
+    if (this.pendingResolve === resolve) this.pendingResolve = null
+    resolve()
   }
 
   private simulateFallbackSpeak(text: string, options?: SpeakOptions): Promise<void> {

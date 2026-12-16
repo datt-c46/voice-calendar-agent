@@ -1,5 +1,6 @@
 import { FormattedResponse } from './types'
 import { splitIntoSentences } from './sentenceSplitter'
+import { text } from '../../../../shared/i18n'
 
 export interface AgentResponseInput {
   message: string
@@ -57,8 +58,8 @@ export function formatAgentResponse(input: AgentResponseInput | string): Formatt
   // Replace remaining newlines with periods for natural sentence pacing
   ttsText = ttsText.replace(/\n+/g, '. ')
 
-  // Replace time range hyphens with 'đến' (e.g., "15:00 - 16:00" -> "15:00 đến 16:00")
-  ttsText = ttsText.replace(/(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})/g, '$1 đến $2')
+  // Replace time range hyphens with a word ("15:00 - 16:00" -> "15:00 đến 16:00")
+  ttsText = ttsText.replace(/(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})/g, `$1 ${text().voice.to} $2`)
 
   // Clean consecutive periods or colons followed by periods
   ttsText = ttsText.replace(/:\s*\./g, '.')
@@ -66,7 +67,7 @@ export function formatAgentResponse(input: AgentResponseInput | string): Formatt
   ttsText = ttsText.replace(/\s+/g, ' ').trim()
 
   // Ensure ttsText ends with a period
-  if (ttsText.length > 0 && !/[.?!]$/.test(ttsText)) {
+  if (ttsText.length > 0 && !/[.?!。？！]$/.test(ttsText)) {
     ttsText += '.'
   }
 

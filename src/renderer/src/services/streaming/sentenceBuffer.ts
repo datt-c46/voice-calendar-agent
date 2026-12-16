@@ -26,7 +26,7 @@ export class SentenceBuffer {
     this.buffer += chunk
 
     // If buffer doesn't even contain any sentence-ending punctuation, nothing complete yet
-    if (!/[.?!…\n]/.test(this.buffer)) {
+    if (!/[.?!…。？！\n]/.test(this.buffer)) {
       return []
     }
 
@@ -39,7 +39,7 @@ export class SentenceBuffer {
     // Check if the current buffer ends with a strong sentence terminator
     // (a dot, question mark, exclamation, ellipsis, or newline followed by whitespace/end)
     const trimmedBuffer = this.buffer.trimEnd()
-    const endsWithTerminator = /[.?!…]$/.test(trimmedBuffer)
+    const endsWithTerminator = /[.?!…。？！]$/.test(trimmedBuffer)
 
     // Even if it ends with a dot, make sure it's not a protected abbreviation (e.g., "TP.")
     // or decimal (e.g., "3.")

@@ -2,7 +2,7 @@ import assert from 'node:assert'
 import { MockTtsProvider } from '../src/renderer/src/services/tts/mockTtsProvider'
 import {
   formatAgentResponseForSpeech,
-  selectVietnameseVoice
+  selectVoice
 } from '../src/renderer/src/services/tts/speechFormatter'
 import { TextToSpeechService } from '../src/renderer/src/services/tts/ttsService'
 import { TTSVoice } from '../src/renderer/src/services/tts/types'
@@ -34,8 +34,8 @@ async function runTestSuite(): Promise<void> {
     { id: 'vi-1', name: 'Microsoft HoaiMy', lang: 'vi-VN' },
     { id: 'fr-1', name: 'Microsoft Paul', lang: 'fr-FR' }
   ]
-  const selExact = selectVietnameseVoice(voicesExact)
-  assert.strictEqual(selExact.isVietnamese, true)
+  const selExact = selectVoice(voicesExact, 'vi-VN')
+  assert.strictEqual(selExact.speaksLanguage, true)
   assert.strictEqual(selExact.voice?.id, 'vi-1')
   assert.strictEqual(selExact.warning, null)
   console.log('  ✓ Priority 1: Exact "vi-VN" voice correctly matched.')
@@ -45,8 +45,8 @@ async function runTestSuite(): Promise<void> {
     { id: 'en-1', name: 'Microsoft David', lang: 'en-US' },
     { id: 'vi-2', name: 'Google Vietnamese', lang: 'vi' }
   ]
-  const selPartial = selectVietnameseVoice(voicesPartial)
-  assert.strictEqual(selPartial.isVietnamese, true)
+  const selPartial = selectVoice(voicesPartial, 'vi-VN')
+  assert.strictEqual(selPartial.speaksLanguage, true)
   assert.strictEqual(selPartial.voice?.id, 'vi-2')
   assert.strictEqual(selPartial.warning, null)
   console.log('  ✓ Priority 2: Partial "vi*" prefix voice correctly matched.')
@@ -56,18 +56,27 @@ async function runTestSuite(): Promise<void> {
     { id: 'en-default', name: 'Microsoft David', lang: 'en-US', isDefault: true },
     { id: 'en-2', name: 'Microsoft Zira', lang: 'en-US' }
   ]
-  const selNoVi = selectVietnameseVoice(voicesNoVi)
-  assert.strictEqual(selNoVi.isVietnamese, false)
+  const selNoVi = selectVoice(voicesNoVi, 'vi-VN')
+  assert.strictEqual(selNoVi.speaksLanguage, false)
   assert.strictEqual(selNoVi.voice?.id, 'en-default')
-  assert.ok(selNoVi.warning?.includes('chưa có giọng tiếng Việt'))
+  assert.ok(selNoVi.warning?.includes('Microsoft David'))
   console.log(`  ✓ Priority 3: Fallback warning properly issued: "${selNoVi.warning}"`)
 
   // Scenario 2d: Empty voices list
-  const selEmpty = selectVietnameseVoice([])
+  const selEmpty = selectVoice([], 'vi-VN')
   assert.strictEqual(selEmpty.voice, null)
-  assert.strictEqual(selEmpty.isVietnamese, false)
+  assert.strictEqual(selEmpty.speaksLanguage, false)
   assert.ok(typeof selEmpty.warning === 'string')
   console.log('  ✓ Empty voice list gracefully handled without crash.')
+
+  // Scenario 2e: the same rules for another language
+  assert.strictEqual(selectVoice(voicesExact, 'en-US').voice?.id, 'en-1')
+  assert.strictEqual(selectVoice(voicesExact, 'zh-CN').speaksLanguage, false)
+  assert.strictEqual(
+    selectVoice([{ id: 'zh-1', name: 'huayan', lang: 'zh_CN' }], 'zh-CN').speaksLanguage,
+    true
+  )
+  console.log('  ✓ English and Chinese voices are matched the same way.')
 
   // [TEST 3] Response Text Sanitization & Formatting (Section 7 & 8)
   console.log('\n[Test 3] Response Text Formatting for Natural Speech:')
@@ -92,7 +101,7 @@ async function runTestSuite(): Promise<void> {
   await ttsService.initialize()
 
   const status = ttsService.getStatus()
-  assert.strictEqual(status.isVietnameseSupported, true)
+  assert.strictEqual(status.speaksLanguage, true)
   assert.strictEqual(status.selectedVoice?.lang, 'vi-VN')
 
   // Test speaking

@@ -1,3 +1,4 @@
+import { text } from '../../../../shared/i18n'
 import { TTSVoice, VoiceSelectionResult } from './types'
 
 /**
@@ -6,7 +7,7 @@ import { TTSVoice, VoiceSelectionResult } from './types'
  * Rules:
  * 1. Strips bullet points (•, -, *) and replaces with natural pause commas.
  * 2. Removes quotes and markdown syntax (bold, italic, code blocks).
- * 3. Translates range hyphens (e.g. 15:00 - 16:00) to 'đến' for natural Vietnamese speech.
+ * 3. Translates range hyphens (e.g. 15:00 - 16:00) to the word of the language ('đến').
  * 4. Normalizes whitespace and avoids reading raw technical symbols.
  */
 export function formatAgentResponseForSpeech(rawMessage: string): string {
@@ -14,77 +15,51 @@ export function formatAgentResponseForSpeech(rawMessage: string): string {
     return ''
   }
 
-  let text = rawMessage.trim()
+  let spoken = rawMessage.trim()
 
   // 1. Remove markdown formatting (*, _, #, `)
-  text = text.replace(/[*_#`]/g, '')
+  spoken = spoken.replace(/[*_#`]/g, '')
 
   // 2. Remove quotes (" or ')
-  text = text.replace(/["']/g, '')
+  spoken = spoken.replace(/["']/g, '')
 
   // 3. Replace bullet points at start of line or after newline with conversational comma pauses
-  text = text.replace(/^[•\-*]\s+/gm, ', ')
-  text = text.replace(/\n+[•\-*]\s+/g, ', ')
+  spoken = spoken.replace(/^[•\-*]\s+/gm, ', ')
+  spoken = spoken.replace(/\n+[•\-*]\s+/g, ', ')
 
   // 4. Replace remaining newlines with commas for pause flow
-  text = text.replace(/\n+/g, ', ')
+  spoken = spoken.replace(/\n+/g, ', ')
 
   // 5. Replace time range hyphen (e.g., "15:00 - 16:00" -> "15:00 đến 16:00")
-  text = text.replace(/(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})/g, '$1 đến $2')
+  spoken = spoken.replace(/(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})/g, `$1 ${text().voice.to} $2`)
 
   // 6. Clean up multiple spaces, consecutive commas, and awkward punctuation
-  text = text.replace(/\s+/g, ' ')
-  text = text.replace(/,\s*,+/g, ',')
-  text = text.replace(/:\s*,/g, ':')
-  text = text.replace(/,\s*\./g, '.')
-  text = text.replace(/^[,\s]+/, '')
+  spoken = spoken.replace(/\s+/g, ' ')
+  spoken = spoken.replace(/,\s*,+/g, ',')
+  spoken = spoken.replace(/:\s*,/g, ':')
+  spoken = spoken.replace(/,\s*\./g, '.')
+  spoken = spoken.replace(/^[,\s]+/, '')
 
-  return text.trim()
+  return spoken.trim()
 }
 
-/**
- * Voice selection algorithm based on Milestone 3.1 Section 5:
- * 1. Find voice with lang == "vi-VN" (or "vi_VN", case-insensitive)
- * 2. If unavailable, find voice beginning with "vi"
- * 3. Otherwise use the platform default voice (with an informative warning)
- */
-export function selectVietnameseVoice(voices: TTSVoice[]): VoiceSelectionResult {
+/** The voice for a locale ("vi-VN"): that locale, else its language, else the default voice with a warning. */
+export function selectVoice(voices: TTSVoice[], locale: string): VoiceSelectionResult {
   if (!voices || voices.length === 0) {
-    return {
-      voice: null,
-      isVietnamese: false,
-      warning: 'Không tìm thấy giọng đọc nào trên hệ thống.'
-    }
+    return { voice: null, speaksLanguage: false, warning: text().voice.noVoice }
   }
+  const wanted = locale.toLowerCase()
+  const language = wanted.split('-')[0] ?? wanted
+  const localeOf = (voice: TTSVoice): string => voice.lang.replace('_', '-').toLowerCase()
+  const voice =
+    voices.find((v) => localeOf(v) === wanted) ??
+    voices.find((v) => localeOf(v).split('-')[0] === language)
+  if (voice) return { voice, speaksLanguage: true, warning: null }
 
-  // 1. Exact match for 'vi-VN' or 'vi_VN'
-  const exactVi = voices.find((v) => {
-    const normalized = v.lang.replace('_', '-').toLowerCase()
-    return normalized === 'vi-vn'
-  })
-  if (exactVi) {
-    return {
-      voice: exactVi,
-      isVietnamese: true,
-      warning: null
-    }
-  }
-
-  // 2. Language starting with 'vi' (e.g. 'vi', 'vi-other')
-  const partialVi = voices.find((v) => v.lang.toLowerCase().startsWith('vi'))
-  if (partialVi) {
-    return {
-      voice: partialVi,
-      isVietnamese: true,
-      warning: null
-    }
-  }
-
-  // 3. Fallback to default voice or first available voice
-  const defaultVoice = voices.find((v) => v.isDefault) || voices[0]
+  const other = voices.find((v) => v.isDefault) || voices[0]
   return {
-    voice: defaultVoice,
-    isVietnamese: false,
-    warning: `Hệ thống chưa có giọng tiếng Việt (vi-VN). Đang dùng giọng mặc định: ${defaultVoice.name} (${defaultVoice.lang}).`
+    voice: other,
+    speaksLanguage: false,
+    warning: text().voice.otherVoice(`${other.name} (${other.lang})`)
   }
 }

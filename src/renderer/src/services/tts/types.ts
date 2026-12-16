@@ -14,6 +14,10 @@ export interface SpeakOptions {
   volume?: number // 0 to 1, default 1.0
   voice?: TTSVoice | null
   lang?: string // Preferred language code (e.g. 'vi-VN')
+  /** Output device; empty: the system's default one. */
+  speakerId?: string
+  /** The server voice that really spoke: it may differ from the one saved in the settings. */
+  onVoice?: (voiceId: string) => void
   onStart?: () => void
   onEnd?: () => void
   onError?: (err: Error) => void
@@ -28,7 +32,8 @@ export interface SpeakStreamOptions extends SpeakOptions {
 
 export interface VoiceSelectionResult {
   voice: TTSVoice | null
-  isVietnamese: boolean
+  /** The voice speaks the language asked for. */
+  speaksLanguage: boolean
   warning: string | null
 }
 
@@ -52,7 +57,7 @@ export interface TTSStatus {
   providerId?: string
   providerName?: string
   selectedVoice: TTSVoice | null
-  isVietnameseSupported: boolean
+  speaksLanguage: boolean
   warning: string | null
   error: string | null
   latencyMs: number | null

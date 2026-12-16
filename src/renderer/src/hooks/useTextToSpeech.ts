@@ -7,10 +7,12 @@ export interface UseTextToSpeechOptions {
 }
 
 export interface UseTextToSpeechReturn {
+  /** 'piper-tts': the server's voices; 'web-speech': a voice of the system. */
+  providerId: string | undefined
   ttsState: TTSState
   isSpeaking: boolean
   selectedVoice: TTSVoice | null
-  isVietnameseSupported: boolean
+  speaksLanguage: boolean
   warning: string | null
   error: string | null
   latencyMs: number | null
@@ -47,10 +49,11 @@ export function useTextToSpeech(options?: UseTextToSpeechOptions): UseTextToSpee
   }, [service])
 
   return {
+    providerId: status.providerId,
     ttsState: status.state,
     isSpeaking: status.isSpeaking,
     selectedVoice: status.selectedVoice,
-    isVietnameseSupported: status.isVietnameseSupported,
+    speaksLanguage: status.speaksLanguage,
     warning: status.warning,
     error: status.error,
     latencyMs: status.latencyMs,
