@@ -10,22 +10,67 @@ App là client mỏng của [`voice-backend`](../voice-backend): đăng nhập G
 2. Tạo `.env` từ `.env.example` nếu backend ở địa chỉ khác (`VOICE_BACKEND_URL`). App chỉ đọc các khóa `VOICE_BACKEND_*`, nên có thể xóa `GOOGLE_CLIENT_SECRET` / `GEMINI_API_KEY` cũ khỏi `.env` (và nên thu hồi chúng trên Google Cloud).
 3. `pnpm dev` → bấm **Đăng nhập bằng Google** (mở trình duyệt, loopback + PKCE). Với server dev có `AUTH_DEV_LOGIN_ENABLED=true`, đặt `VOICE_BACKEND_DEV_EMAIL` để có nút **Đăng nhập dev** (dùng lịch local trên server).
 
-Xóa/sửa lịch cần xác nhận: bấm **Xác nhận/Hủy** hoặc nói "có"/"không".
+Xóa/sửa lịch cần xác nhận: bấm **Xác nhận/Hủy** hoặc nói "có"/"không". Khi tạo lịch mà chưa nói giờ, trợ lý hỏi "lúc nào?" kèm các giờ còn trống để bấm chọn (hoặc ô **Giờ khác** để chọn ngày giờ bất kỳ, hoặc nói "3 giờ chiều mai"); "ok đặt đi" sau khi trợ lý đề nghị đặt lịch cũng dẫn tới câu hỏi này.
+
+Lịch có thông báo riêng (đặt trong bảng chi tiết, hoặc nói "nhắc trước 30 phút") thì máy tính hiện thông báo đúng giờ, miễn là app đang chạy, kể cả khi cửa sổ thu nhỏ; bấm vào thông báo là mở lại cửa sổ. Lịch để "Theo mặc định của lịch" thì app không nhắc.
+
+Có model ngôn ngữ (LLM trực tuyến hoặc SLM trên máy, xem **AI** bên dưới) thì hỏi gì cũng được, không chỉ chuyện lịch: giải thích, viết, dịch, tính toán, viết mã, lên kế hoạch nhiều buổi rồi đặt luôn vào lịch. Câu trả lời dài và từng đoạn mã có nút **Sao chép**. Trong ô nhập, `Enter` để gửi, `Shift + Enter` để xuống dòng; mỗi tin nhắn tối đa 8000 ký tự.
+
+Nút ở đầu ô nhập bật và tắt việc nghe lệnh. Chưa nghe thì nút là hình micro (có nền màu khi đang chờ câu gọi), đang nghe thì là bốn chấm ngang. Có tiếng nói thì bốn chấm vươn lên thành sóng: cao thấp theo giọng của bạn, nhịp đều khi trợ lý đọc câu trả lời; không ai nói thì nằm yên, dù xung quanh ồn. Máy đặt "giảm chuyển động" thì các chấm chỉ sáng lên.
+
+### Cuộc trò chuyện
+
+Mỗi lần mở app là một cuộc trò chuyện mới. Các cuộc trước nằm ở cột bên trái, cuộc mới dùng xếp trên cùng: bấm vào là xem lại và nói tiếp được ngay trong cuộc đó, kể cả trả lời câu hỏi còn chờ **Xác nhận/Hủy** (trong vòng 5 phút). Cuộc mới chỉ được lưu khi có câu trả lời đầu tiên, nên không có cuộc trống. Xóa một cuộc không ảnh hưởng tới lịch.
+
+Tên mỗi cuộc có dạng `Khám răng và đón con - 16/12/2026`: phần đầu do AI tóm tắt, phần sau là ngày bắt đầu; rê chuột lên để xem đủ tên và giờ. AI ở đây là LLM trực tuyến hoặc SLM trên máy, tùy cái nào đang bật trong tab **AI**, và chỉ đọc những gì bạn nói, không đọc câu trả lời hay lịch. Cuộc đang mở giữ nguyên tên; bạn nói thêm chuyện khác thì tên được cập nhật khi bạn rời cuộc đó. Không bật AI nào thì tên lấy theo sự kiện đầu tiên trong cuộc, không có sự kiện thì theo câu nói rõ ý nhất. SLM đặt tên từng cuộc một, khi app đã rảnh 10 giây, và nhường ngay cho câu lệnh của bạn. Mã nguồn: `src/renderer/src/utils/conversationTitles.ts`.
+
+Nút ở góc trái thanh đầu trang ẩn hoặc hiện cột này (máy nhớ lựa chọn). Cửa sổ hẹp hơn 1120 px không đủ chỗ cho cột, nên nút đó mở danh sách đè lên khung chat và tự đóng khi chọn xong.
+
+### Cài đặt
+
+Cài đặt chia thành 8 tab, đổi mục nào là lưu ngay mục đó:
+
+| Tab            | Có gì                                                                             |
+| -------------- | --------------------------------------------------------------------------------- |
+| **Chung**      | ngôn ngữ, luôn hiện trên cùng                                                     |
+| **Giao diện**  | sáng/tối, màu chủ đề, hình nền, độ mờ, cỡ chữ, hiệu ứng chuyển động               |
+| **Giọng đọc**  | khi nào đọc câu trả lời, giọng, tốc độ, âm lượng, loa, nghe thử                   |
+| **Micro**      | chọn và thử micro, lọc ồn, câu gọi, thời gian chờ, âm báo, phím tắt toàn hệ thống |
+| **AI**         | Chọn Cloud hay Local; API key của LLM trực tuyến; SLM trên máy (tải, thử, xóa)    |
+| **Lịch**       | kết nối Google Calendar, múi giờ, thời lượng mặc định, hỏi trước khi sửa/xóa      |
+| **Tài khoản**  | đăng xuất (máy này hoặc mọi thiết bị), tải dữ liệu, xóa lịch sử, xóa tài khoản    |
+| **Giới thiệu** | phiên bản, kiểm tra kết nối server, đặt lại cài đặt của máy                       |
+
+Ngôn ngữ, giọng đọc và tab **Lịch** lưu theo tài khoản trên server; phần còn lại lưu trên máy (`src/renderer/src/utils/deviceSettings.ts`). Vài điều cần biết:
+
+- **Ngôn ngữ**: tiếng Việt, tiếng Anh hoặc tiếng Trung, mỗi lúc một ngôn ngữ cho cả giao diện, câu gọi, câu lệnh, câu trả lời và giọng đọc. Chữ của từng ngôn ngữ nằm ở `src/shared/i18n/`.
+- **Giao diện**: 8 màu chủ đề, màu tự chọn hoặc màu lấy theo hình nền; 6 hình nền có sẵn (mỗi hình có bản sáng và bản tối) hoặc ảnh của bạn. Ảnh của bạn được thu nhỏ, bỏ thông tin kèm theo (như nơi chụp) và chỉ lưu trên máy này. App tự chỉnh độ đặc của các khung theo hình nền để chữ luôn đạt độ tương phản 4,5:1 (WCAG AA), dù chọn hình nào và để khung trong đến đâu. Hình được làm mờ một lần khi chọn chứ không phải mỗi khung hình, nên không làm app nặng thêm. Mã nguồn: `src/renderer/src/look/`.
+- **Câu gọi trợ lý**: mỗi ngôn ngữ một câu, mặc định là “Này trợ lý”, “Hey calendar”, “你好日历”. Câu gọi được bắt ngay trên máy; âm thanh chỉ gửi lên server sau khi được gọi. Cần tải mô hình một lần bằng `pnpm stt:model` (86 MB, vào `resources/stt-vi` và `resources/kws-en-zh`); app chỉ nạp mô hình của ngôn ngữ đang chọn.
+- **Nhận dạng câu lệnh**: sau khi được gọi, câu lệnh gửi lên server để chép thành chữ (server chạy mô hình lớn, chép câu dài chuẩn hơn). Riêng tiếng Việt, câu chỉ một hai từ (“có”, “hủy”, “đồng ý”) do mô hình trên máy chép luôn vì nó nghe câu ngắn tốt hơn, và khi server không nhận dạng được thì app dùng chữ của mô hình trên máy. Số đo: [`resources/stt-vi/README.md`](resources/stt-vi/README.md).
+- **LLM trực tuyến**: mỗi người dùng API key của mình, của Gemini, OpenAI, Anthropic, OpenRouter hoặc DeepSeek. Lưu key là bật, xóa key là tắt; lưu nhiều key thì chọn nhà cung cấp và model muốn dùng. Không có key thì trợ lý chỉ hiểu các câu về lịch theo mẫu có sẵn. Key được kiểm tra với nhà cung cấp rồi mã hóa trên backend, app không giữ lại. Tin nhắn được gửi tới nhà cung cấp đang chọn (kể cả tin nhắn của các cuộc trò chuyện trước, để đặt tên cho chúng), còn nội dung đang có trong lịch thì không. Key Gemini còn mở thêm các giọng đọc của Gemini. Danh sách nhà cung cấp nằm ở `src/shared/llmProviders.ts`, phải khớp với backend.
+- **Cloud hay Local**: hai ô lớn ở đầu tab **AI** cho biết model nào đang trả lời, bấm là đổi. Ngoài màn hình chính, nhãn cạnh nút **Cài đặt** luôn ghi model đang dùng (đám mây xanh dương là Cloud, máy tính xanh lá là Local), báo một câu khi vừa đổi, và bấm vào thì mở tab **AI**. Dưới mỗi câu trả lời có tên model đã được hỏi; không có tên nghĩa là app tự hiểu bằng các mẫu câu có sẵn. Mã nguồn: `src/renderer/src/utils/answeringModel.ts`, `src/renderer/src/components/ModelBadge.tsx`.
+- **SLM trên máy này**: mô hình nhỏ, hiểu các câu về lịch, trò chuyện, viết, dịch, trả lời câu hỏi và đặt tên cho các cuộc trò chuyện; vì nhỏ nên dễ sai hơn LLM trực tuyến ở câu khó. Nút **Chạy thử** hỏi model một câu ngắn rồi hiện nguyên văn câu trả lời và số giây. Cần [Ollama](https://ollama.com/download). Bấm tải là app nhờ Ollama tải Qwen3.5 4B (3,3 GB), hiện % và dùng luôn khi xong. Câu lệnh rõ ràng và lời cảm ơn, chào hỏi được trả lời ngay; những câu còn lại do model trên máy đọc (hỏi lần đầu để biết bạn muốn gì, và nếu là trò chuyện thì hỏi lần hai để viết câu trả lời), không gửi tới nhà cung cấp nào kể cả khi đã lưu key. Model được nạp vào bộ nhớ ngay khi chọn Local (và khi mở app mà đang chọn Local), được giữ ở đó khi app còn mở và nhả ra khi chuyển sang Cloud. Model lỗi hoặc quá chậm (quá 45 giây) thì trợ lý hiểu theo mẫu có sẵn. Chỉ có CPU thì mỗi câu phải hỏi model mất khoảng 10 đến 20 giây (đo trên i5-13400F); có card đồ họa rời thì nhanh hơn nhiều. App gọi Ollama ở `http://127.0.0.1:11434` (đổi bằng `VOICE_CALENDAR_OLLAMA_URL`, chỉ nhận địa chỉ của chính máy này). Mã nguồn: `src/main/llm/localLlm.ts`.
 
 ### Test
 
 ```bash
 pnpm test        # unit: client backend (fake server), handler IPC, đăng nhập PKCE, TTS/streaming, tiện ích
-pnpm test:e2e    # end-to-end với voice-backend THẬT (~40 giây)
+pnpm test:e2e    # end-to-end với voice-backend THẬT (~3 phút)
 ```
 
 `pnpm test:e2e` tự làm hết:
+
 - build `../voice-backend` nếu cần (đổi bằng `VOICE_BACKEND_DIR`);
 - tạo database tạm trên `postgres-test` (cổng 55433, tự `docker compose up -d postgres-test` nếu chưa chạy; đổi bằng `E2E_DATABASE_ADMIN_URL`) và xóa nó khi xong;
-- chạy backend với dev login, NLU rule, TTS mock và một Gemini giả cục bộ (`GOOGLE_GEMINI_BASE_URL`);
-- chạy hai bộ test:
+- chạy backend với dev login, NLU rule, TTS mock, một Gemini giả cục bộ (`GOOGLE_GEMINI_BASE_URL`) và một Ollama giả (không đụng tới Ollama thật của máy);
+- chạy các bộ test:
   - `test/e2e/api.e2e.ts`: mọi kênh `window.api` qua code main thật.
   - `test/e2e/gui.e2e.ts`: mở app Electron thật, điều khiển qua DevTools protocol. Micro giả phát `/usr/share/sounds/alsa/Front_Center.wav` (đổi bằng `E2E_SPEECH_WAV`), nên chạy đủ chuỗi VAD → STT → agent → TTS.
+  - `test/e2e/settings.e2e.ts`: từng mục trong Cài đặt, kiểm tra cả tác dụng thật (âm lượng, loa, micro, phím tắt, dữ liệu trên server).
+  - `test/e2e/look.e2e.ts`: tab Giao diện: màu chủ đề, hình nền có sẵn và ảnh của người dùng, độ mờ, và đo độ tương phản của từng dòng chữ trên màn hình với một hình nền kẻ ô đen trắng.
+  - `test/e2e/event-details.e2e.ts`: danh sách lịch cạnh khung chat, thẻ lịch và bảng sửa chi tiết (địa điểm, thông báo, lặp lại, tag màu, trạng thái, mô tả), sửa riêng một lần hoặc tất cả các lần của lịch lặp. Đặt `E2E_SHOTS=<thư mục>` để lưu thêm ảnh chụp cửa sổ.
+  - `test/e2e/conversations.e2e.ts`: cột các cuộc trò chuyện: cuộc mới mỗi lần mở app, mở lại và nói tiếp cuộc cũ, đổi cuộc khi đang chờ trả lời, đặt tên (bằng LLM, bằng SLM, không có AI), xóa, tải thêm, cửa sổ hẹp. `E2E_SHOTS` cũng dùng được ở đây.
+  - `test/e2e/wake.e2e.ts`: với từng ngôn ngữ, câu gọi → câu lệnh → đồng ý → ngủ lại sau 30 giây, giọng nói do Piper tạo. Cần `pnpm stt:model`, `PIPER_BINARY_PATH` và, cho tiếng Anh, tiếng Trung, `WHISPER_STT_URL` (cùng tên với biến trong `voice-backend/.env`). Thiếu thì tự bỏ qua.
 
 Bộ GUI cần màn hình (DISPLAY), sẽ tự bỏ qua nếu không có. Cửa sổ app hiện lên trong lúc chạy. Dữ liệu app nằm trong thư mục tạm, không đụng profile thật.
 

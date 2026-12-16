@@ -30,12 +30,15 @@ Desktop Voice Agent for Google Calendar.
 - Use async/await.
 - Validate external data.
 - Add error handling for IPC and API calls.
+- Texts shown to the user live in src/shared/i18n (vi, en, zh), never in a component.
 
 ## Voice Architecture
 
 Microphone
 -> VAD
--> STT
+-> On-device speech, only the model of the language chosen in Settings (src/main/speech): wake phrase while waiting,
+Vietnamese commands of one or two words while listening
+-> Server STT, in the chosen language: everything else; when it cannot tell, the on-device Vietnamese text is used
 -> Intent/Entity Extraction
 -> Calendar Service
 -> TTS
@@ -60,9 +63,7 @@ Build the MVP incrementally.
 
 Do not implement:
 
-- wake word
 - long-term memory
 - streaming
-- background listening
 
 until the basic Calendar CRUD flow works.

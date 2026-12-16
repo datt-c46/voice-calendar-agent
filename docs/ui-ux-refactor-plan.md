@@ -44,9 +44,12 @@ Làm lại giao diện desktop theo đúng vai trò của sản phẩm: một tr
 
 ## Đợt tiếp theo: lịch sử và cài đặt
 
-- **Lịch sử (FR-14):** mở từ thanh công cụ sau khi đăng nhập. Danh sách và nội dung dùng API
-  phân trang của backend; đọc lại không phát âm thanh và không kích hoạt thao tác lịch cũ.
-  Người dùng xác nhận trước khi xóa hội thoại. Xóa hội thoại không xóa sự kiện.
+- **Lịch sử (FR-14):** cột các cuộc trò chuyện ở bên trái sau khi đăng nhập; cửa sổ hẹp thì mở
+  bằng nút ở thanh đầu trang. Mỗi lần mở app bắt đầu một cuộc mới; mở lại cuộc cũ thì nói tiếp
+  được trong đó. Tên mỗi cuộc do mô hình ngôn ngữ của người dùng tóm tắt, kèm ngày bắt đầu.
+  Danh sách và nội dung dùng API phân trang của backend; đọc lại không phát âm
+  thanh và không kích hoạt thao tác lịch cũ. Người dùng xác nhận trước khi xóa hội thoại. Xóa hội
+  thoại không xóa sự kiện.
 - **Cài đặt (FR-15):** lưu múi giờ, giọng tiếng Việt và tùy chọn hỏi trước khi sửa/xóa theo tài khoản.
   Giao diện và lệnh desktop dùng tiếng Việt; giao diện sáng/tối là lựa chọn riêng trên thiết bị.
   Chỉ mở rộng các phương thức preload có kiểu; không đổi API backend.
