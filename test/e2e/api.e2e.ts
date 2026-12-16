@@ -9,15 +9,28 @@ import { after, before, describe, it } from 'node:test'
 import { createBackendApi } from '../../src/main/backend/api'
 import { BackendClient } from '../../src/main/backend/backend-client'
 import { resolveBackendConfig } from '../../src/main/backend/config'
+import { createLocalLlm, LOCAL_MODEL } from '../../src/main/llm/localLlm'
+import { createLocalSpeech } from '../../src/main/speech/localSpeech'
+import { keywordTokens } from '../../src/main/speech/keywords'
+import { SherpaKeywordSpotter } from '../../src/main/speech/sherpaKeywordSpotter'
+import { SherpaRecognizer } from '../../src/main/speech/sherpaRecognizer'
 import { createIpcHandlers, type IpcHandlers } from '../../src/main/backend/handlers'
 import { ApiError } from '../../src/main/backend/http'
 import { signInWithGoogle } from '../../src/main/backend/login'
 import { MemorySessionStore } from '../../src/main/backend/session-store'
 import { parseIpcError } from '../../src/shared/errors'
 import type { AgentCommandResult } from '../../src/shared/ipc'
+import { LLM_PROVIDERS } from '../../src/shared/llmProviders'
 import { chunkTextForTts } from '../../src/renderer/src/services/tts/piperProvider'
 import { encodeWav } from '../../src/renderer/src/utils/audioEncoder'
-import { FAKE_GOOGLE_CLIENT_ID, startE2EBackend, type E2EBackend } from './backendHarness'
+import { startFakeOllama, type FakeOllama } from '../helpers/fakeOllama'
+import {
+  E2E_GEMINI_KEY,
+  FAKE_GOOGLE_CLIENT_ID,
+  startE2EBackend,
+  type E2EBackend
+} from './backendHarness'
+import { REFUSED_GEMINI_KEY } from './fakeGemini'
 
 const ZONE = 'Asia/Bangkok'
 /** `2026-11-06T09:00:00.000+07:00` → `2026-11-06T09:00:00+07:00` */
@@ -47,6 +60,7 @@ async function ipcCall<T>(
 
 describe('voice-backend end-to-end (API)', { timeout: 180_000 }, () => {
   let backend: E2EBackend
+  let ollama: FakeOllama
   let clock = Date.now()
   const store = new MemorySessionStore()
   let client: BackendClient
@@ -54,6 +68,7 @@ describe('voice-backend end-to-end (API)', { timeout: 180_000 }, () => {
   let sessionChanges = 0
   const email = `e2e-${randomUUID().slice(0, 8)}@example.com`
   const opened: string[] = []
+  const exported: unknown[] = []
 
   const makeClient = (apiUrl: string): BackendClient =>
     new BackendClient({ apiUrl, store, now: () => clock, log: () => undefined })
@@ -62,6 +77,21 @@ describe('voice-backend end-to-end (API)', { timeout: 180_000 }, () => {
     createIpcHandlers({
       client: c,
       api: createBackendApi(c),
+      desktop: {
+        info: { version: 'e2e', windowControls: false },
+        applyWindowSettings: () => ({ shortcutActive: false }),
+        showWindow: () => undefined,
+        saveFile: async (_name, content) => {
+          exported.push(JSON.parse(content))
+          return true
+        }
+      },
+      localSpeech: createLocalSpeech({
+        vietnamese: new SherpaRecognizer('not-installed'),
+        spotter: new SherpaKeywordSpotter('not-installed'),
+        keywordTokens: keywordTokens('not-installed')
+      }),
+      localLlm: createLocalLlm({ url: ollama.url }),
       config: resolveBackendConfig({
         VOICE_BACKEND_URL: backend.url,
         VOICE_BACKEND_DEV_EMAIL: email
@@ -92,11 +122,15 @@ describe('voice-backend end-to-end (API)', { timeout: 180_000 }, () => {
 
   before(async () => {
     backend = await startE2EBackend({ PENDING_ACTION_TTL_SECONDS: '10' })
+    ollama = await startFakeOllama()
     client = makeClient(backend.apiUrl)
     client.onSessionChange(() => sessionChanges++)
     handlers = wire(client)
   })
-  after(() => backend?.stop())
+  after(async () => {
+    await backend?.stop()
+    await ollama?.close()
+  })
 
   describe('signed out', () => {
     it('reports no session and refuses agent / voice features', async () => {
@@ -178,6 +212,26 @@ describe('voice-backend end-to-end (API)', { timeout: 180_000 }, () => {
       assert.equal((await handlers.listEvents({ query: 'không-có' })).length, 0)
     })
 
+    it('answers courtesies', async () => {
+      for (const text of ['Cảm ơn bạn', 'Thank you', '谢谢', 'Mấy giờ rồi?', 'Bạn là ai?']) {
+        const r = await command(text)
+        assert.equal(r.intent, 'CHAT', text)
+        assert.equal(r.success, true)
+      }
+    })
+
+    it('goes on with its own rules when the model on this computer is of no use', async () => {
+      ollama.installed.add(LOCAL_MODEL.id)
+      ollama.answer = 'nonsense'
+      const ask = (text: string): ReturnType<typeof handlers.executeCommand> =>
+        handlers.executeCommand({ text, useLocalLlm: true })
+      const r = await ask('Cho tôi xem lịch ngày mai, nhanh nhé')
+      assert.equal(r.intent, 'LIST_EVENTS', r.message)
+      assert.equal((await ask('Ngày mai tôi có lịch gì?')).intent, 'LIST_EVENTS')
+      // This server reads with its rules alone and has nothing to ask a model; settings.e2e runs one that asks.
+      assert.equal(ollama.chats.length, 0)
+    })
+
     it('checks availability (busy and free)', async () => {
       const busy = await command('Kiểm tra xem tôi có rảnh lúc 9 giờ sáng mai không')
       assert.equal(busy.intent, 'CHECK_AVAILABILITY', busy.message)
@@ -241,6 +295,115 @@ describe('voice-backend end-to-end (API)', { timeout: 180_000 }, () => {
     })
   })
 
+  describe('own keys of online models', () => {
+    const provider = 'gemini'
+    const transcribe = (): Promise<unknown> =>
+      handlers.transcribeAudio({ audioBase64: speechWav(), mimeType: 'audio/wav' })
+
+    it('are asked for, checked with the provider before they are saved, and never shown again', async () => {
+      const none = await handlers.getLlmKeys()
+      assert.equal(none.enabled, false) // the e2e server reads commands by rules only
+      assert.equal(none.active, null)
+      assert.deepEqual(
+        none.keys.map((key) => key.provider),
+        [...LLM_PROVIDERS]
+      )
+      assert.ok(none.keys.every((key) => !key.configured && key.keyHint === null))
+      assert.equal((await ipcCall(transcribe)).code, 'GEMINI_KEY_REQUIRED')
+
+      const refused = await ipcCall(() =>
+        handlers.saveLlmKey({ provider, apiKey: REFUSED_GEMINI_KEY })
+      )
+      assert.equal(refused.code, 'INVALID_API_KEY', refused.message)
+      assert.deepEqual(await handlers.getLlmKeys(), none)
+
+      const saved = await handlers.saveLlmKey({ provider, apiKey: `${E2E_GEMINI_KEY}\n` })
+      assert.equal(saved.active, provider)
+      assert.deepEqual(
+        saved.keys.filter((key) => key.configured).map((key) => [key.provider, key.keyHint]),
+        [[provider, '1234']]
+      )
+      assert.deepEqual(await handlers.getLlmKeys(), saved)
+    })
+
+    it('are tried out on request', async () => {
+      assert.equal(await handlers.testLlmKey(provider), 'ok')
+      backend.gemini.textStatus = 429
+      assert.equal(await handlers.testLlmKey(provider), 'quota')
+      backend.gemini.textStatus = 200
+    })
+
+    it('keep the chosen model, one of those the server offers', async () => {
+      const models = (await handlers.getLlmKeys()).keys[0].models
+      const changed = await handlers.changeLlmKey({ provider, change: { model: models[1] } })
+      assert.equal(changed.keys[0].model, models[1])
+      const unknown = await ipcCall(() =>
+        handlers.changeLlmKey({ provider, change: { model: 'no-such-model' } })
+      )
+      assert.equal(unknown.code, 'VALIDATION_ERROR', unknown.message)
+      const other = await ipcCall(() =>
+        handlers.changeLlmKey({ provider: 'openai', change: { active: true } })
+      )
+      assert.equal(other.code, 'LLM_KEY_REQUIRED', other.message)
+      assert.deepEqual(await handlers.getLlmKeys(), changed)
+    })
+
+    it('can be removed and saved again', async () => {
+      assert.equal((await handlers.removeLlmKey(provider)).active, null)
+      assert.equal((await ipcCall(transcribe)).code, 'GEMINI_KEY_REQUIRED')
+      assert.equal((await ipcCall(() => handlers.testLlmKey(provider))).code, 'LLM_KEY_REQUIRED')
+      const again = await handlers.saveLlmKey({ provider, apiKey: E2E_GEMINI_KEY })
+      assert.equal(again.active, provider)
+    })
+  })
+
+  describe('settings and data of the account', () => {
+    it('keeps the settings on the server, and new events follow them', async () => {
+      const usual = await handlers.getUserSettings()
+      assert.equal(usual.defaultEventMinutes, 60)
+      const changed = await handlers.updateUserSettings({ defaultEventMinutes: 90 })
+      assert.deepEqual(changed, { ...usual, defaultEventMinutes: 90 })
+      assert.deepEqual(await handlers.getUserSettings(), changed)
+      const { events, message } = await command('Tạo lịch học nhóm ngày mai lúc 20 giờ')
+      const [event] = events ?? []
+      assert.ok(event?.start.dateTime && event.end.dateTime, message)
+      assert.equal(Date.parse(event.end.dateTime) - Date.parse(event.start.dateTime), 90 * 60_000)
+      for (const defaultEventMinutes of [0, 481, 30.5, '30'])
+        assert.equal(
+          (await ipcCall(() => handlers.updateUserSettings({ defaultEventMinutes }))).code,
+          'VALIDATION_ERROR',
+          String(defaultEventMinutes)
+        )
+      await handlers.updateUserSettings({ defaultEventMinutes: 60 })
+    })
+
+    it('hands out a copy of everything but the secrets', async () => {
+      assert.equal(await handlers.exportData(), true)
+      const copy = exported.at(-1) as {
+        user: { email: string }
+        events: { summary: string }[]
+        conversations: { messages: unknown[] }[]
+      }
+      assert.equal(copy.user.email, email)
+      assert.ok(copy.events.some(({ summary }) => summary === 'Học nhóm'))
+      assert.ok(copy.conversations.some(({ messages }) => messages.length > 1))
+      const all = JSON.stringify(copy)
+      const session = await store.load()
+      assert.ok(session)
+      for (const secret of [E2E_GEMINI_KEY, session.refreshToken, 'apiKey', 'Token'])
+        assert.equal(all.includes(secret), false, 'no secret in the copy')
+    })
+
+    it('deletes the whole history but no event', async () => {
+      const before = await eventsTomorrow()
+      assert.ok((await handlers.listConversations()).items.length > 1)
+      await handlers.deleteAllConversations()
+      assert.deepEqual((await handlers.listConversations()).items, [])
+      assert.deepEqual(await eventsTomorrow(), before)
+      assert.equal((await command('Ngày mai tôi có lịch gì?')).intent, 'LIST_EVENTS')
+    })
+  })
+
   describe('speech-to-text (Gemini via local fake)', () => {
     it('transcribes recorded audio and the transcript drives the agent', async () => {
       backend.gemini.transcripts.push('Ngày mai tôi có lịch gì')
@@ -248,7 +411,7 @@ describe('voice-backend end-to-end (API)', { timeout: 180_000 }, () => {
         audioBase64: speechWav(),
         mimeType: 'audio/wav',
         sampleRate: 16000,
-        language: 'vi-VN',
+        language: 'vi',
         interactionId: randomUUID()
       })
       assert.equal(stt.text, 'Ngày mai tôi có lịch gì')
@@ -343,6 +506,12 @@ describe('voice-backend end-to-end (API)', { timeout: 180_000 }, () => {
   })
 
   describe('token lifecycle', () => {
+    const revoked = (refreshToken: string | undefined): Promise<void> =>
+      assert.rejects(
+        client.publicRequest('POST', '/auth/token', { grantType: 'refresh_token', refreshToken }),
+        (e: ApiError) => e.code === 'INVALID_GRANT'
+      )
+
     it('refreshes an expired access token once for concurrent calls', async () => {
       const before = backend.count('POST', '/api/v1/auth/token')
       clock += 60 * 60_000
@@ -359,7 +528,12 @@ describe('voice-backend end-to-end (API)', { timeout: 180_000 }, () => {
     })
 
     it('keeps the session while the server is down and resumes afterwards', async () => {
+      assert.equal((await handlers.checkServer()).reachable, true)
       await backend.pause()
+      assert.deepEqual(await handlers.checkServer(), {
+        reachable: false,
+        code: 'BACKEND_UNREACHABLE'
+      })
       const status = await handlers.getAuthStatus()
       assert.equal(status.isAuthenticated, true)
       assert.equal(status.error, 'BACKEND_UNREACHABLE')
@@ -395,10 +569,30 @@ describe('voice-backend end-to-end (API)', { timeout: 180_000 }, () => {
       const out = await handlers.signOut()
       assert.equal(out.isAuthenticated, false)
       assert.equal((await command('Ngày mai tôi có lịch gì?')).error?.code, 'UNAUTHORIZED')
-      await assert.rejects(
-        client.publicRequest('POST', '/auth/token', { grantType: 'refresh_token', refreshToken }),
-        (e: ApiError) => e.code === 'INVALID_GRANT'
-      )
+      await revoked(refreshToken)
+    })
+
+    it('signing out everywhere ends the sessions of the other devices too', async () => {
+      await handlers.signInDev()
+      const own = (await store.load())?.refreshToken
+      const other = await backend.devLogin(email)
+      assert.equal((await handlers.signOutEverywhere()).isAuthenticated, false)
+      assert.equal(await store.load(), null)
+      await revoked(own)
+      await revoked(other.refreshToken)
+    })
+
+    it('deletes the account with all its data', async () => {
+      await handlers.signInDev()
+      await command('Tạo lịch họp nhóm ngày mai lúc 9 giờ')
+      assert.equal((await eventsTomorrow()).length, 1)
+      const refreshToken = (await store.load())?.refreshToken
+      assert.equal((await handlers.deleteAccount()).isAuthenticated, false)
+      assert.equal(await store.load(), null)
+      await revoked(refreshToken)
+      await handlers.signInDev() // the same address starts anew
+      assert.deepEqual(await eventsTomorrow(), [])
+      assert.equal((await handlers.getLlmKeys()).active, null)
     })
   })
 })

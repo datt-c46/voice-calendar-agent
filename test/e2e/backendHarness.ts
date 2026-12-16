@@ -4,7 +4,8 @@
  *   - creates a throw-away database on the `postgres-test` service (starting it with docker compose if needed)
  *     and applies the Prisma migrations,
  *   - starts `node dist/server.js` on a free port with dev login, rule-based NLU, mock TTS and Gemini STT pointed
- *     at a local fake (see fakeGemini.ts), plus fake Google OAuth client credentials,
+ *     at a local fake (see fakeGemini.ts; a user needs a saved key for it, see saveGeminiKey), plus fake Google OAuth
+ *     client credentials,
  *   - drops the database on stop().
  * Env: VOICE_BACKEND_DIR (default ../voice-backend), E2E_DATABASE_ADMIN_URL (default the postgres-test superuser).
  */
@@ -27,6 +28,8 @@ export const BACKEND_DIR = resolve(
 const ADMIN_URL =
   process.env['E2E_DATABASE_ADMIN_URL'] ?? 'postgresql://voice:voice@127.0.0.1:55433/postgres'
 export const FAKE_GOOGLE_CLIENT_ID = 'e2e-client.apps.googleusercontent.com'
+/** Accepted by the Gemini fake. */
+export const E2E_GEMINI_KEY = 'e2e-accepted-gemini-key-1234'
 
 interface PgClient {
   connect(): Promise<void>
@@ -53,6 +56,8 @@ export interface E2EBackend {
   /** Stop the HTTP server but keep the database (simulates an outage); restart() brings it back. */
   pause(): Promise<void>
   devLogin(email: string): Promise<TokenResponse>
+  /** Gives this user (created if needed) a Gemini key, so that speech-to-text works for them. */
+  saveGeminiKey(email: string): Promise<void>
   stop(): Promise<void>
 }
 
@@ -178,7 +183,6 @@ export async function startE2EBackend(extraEnv: Record<string, string> = {}): Pr
     GOOGLE_CLIENT_SECRET: 'e2e-not-a-real-secret',
     INTENT_EXTRACTOR: 'rule',
     STT_PROVIDER: 'gemini',
-    GEMINI_API_KEY: 'e2e-fake-key',
     GOOGLE_GEMINI_BASE_URL: gemini.url,
     TTS_PROVIDER: 'mock',
     DEFAULT_TIMEZONE: 'Asia/Bangkok',
@@ -236,6 +240,16 @@ export async function startE2EBackend(extraEnv: Record<string, string> = {}): Pr
       url: m[2] ?? ''
     }))
 
+  const devLogin = async (email: string): Promise<TokenResponse> => {
+    const res = await fetch(`${url}/api/v1/auth/dev-login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email })
+    })
+    if (!res.ok) throw new Error(`dev-login failed: ${res.status} ${await res.text()}`)
+    return (await res.json()) as TokenResponse
+  }
+
   return {
     url,
     apiUrl: `${url}/api/v1`,
@@ -254,14 +268,15 @@ export async function startE2EBackend(extraEnv: Record<string, string> = {}): Pr
       await spawnServer()
     },
     pause: kill,
-    async devLogin(email) {
-      const res = await fetch(`${url}/api/v1/auth/dev-login`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email })
+    devLogin,
+    async saveGeminiKey(email) {
+      const { accessToken } = await devLogin(email)
+      const res = await fetch(`${url}/api/v1/me/llm-keys/gemini`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${accessToken}` },
+        body: JSON.stringify({ apiKey: E2E_GEMINI_KEY })
       })
-      if (!res.ok) throw new Error(`dev-login failed: ${res.status} ${await res.text()}`)
-      return (await res.json()) as TokenResponse
+      if (!res.ok) throw new Error(`saving the key failed: ${res.status} ${await res.text()}`)
     },
     async stop() {
       await kill()

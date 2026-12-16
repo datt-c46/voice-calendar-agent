@@ -8,8 +8,9 @@
  * elements sticking out of the viewport, the chat's share of the window height and whether the input is fully visible.
  *
  * States: 1-signed-out, 2-chat-confirm (event cards + Xác nhận/Hủy), 3-voice (after a spoken command),
- * 4-voice-details ('Chi tiết' expanded) and 5-long-header (worst-case header: server unreachable,
- * long e-mail, Google reauth link, long time zone; injected into the DOM, so only the header is meaningful).
+ * 4-voice-details ('Chi tiết' expanded), 5-asleep (waiting for the wake phrase), 6-settings-<lang>-<tab> and
+ * 7-main-<lang> in each language, and 8-long-header (worst-case header: server unreachable, long e-mail, Google reauth
+ * link, long time zone; injected into the DOM, so only the header is meaningful).
  * Sizes include the minimum window height (560) at tablet and phone widths.
  */
 import { execFile } from 'node:child_process'
@@ -17,8 +18,12 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
+import { en } from '../../src/shared/i18n/en'
+import { vi } from '../../src/shared/i18n/vi'
+import { zh } from '../../src/shared/i18n/zh'
 import { startE2EBackend } from './backendHarness'
-import { launchApp, type ElectronApp } from './electronApp'
+import { answeredSince, clipWithPause, launchApp, type ElectronApp } from './electronApp'
+import { button, choose, click, field } from './page'
 
 const APP_DIR = resolve(__dirname, '../..')
 const SPEECH_WAV = '/usr/share/sounds/alsa/Front_Center.wav'
@@ -129,14 +134,13 @@ async function capture(
   await app.cdp('Emulation.clearDeviceMetricsOverride')
 }
 
+/** Finished answers, in any language: only those name an intent. */
+const ANSWERS = `document.querySelectorAll('.chat-message.assistant .intent-tag').length`
+
 async function ask(app: ElectronApp, text: string): Promise<void> {
   const before = await app.assistantCount()
   await app.typeCommand(text)
-  await app.waitFor(
-    `[...document.querySelectorAll('.chat-message.assistant')].filter((x) => !x.innerText.startsWith('Đang phân tích')).length > ${before} && !document.body.innerText.includes('Đang phân tích')`,
-    `answer to ${text}`,
-    30_000
-  )
+  await app.waitFor(answeredSince(before), `answer to ${text}`, 30_000)
 }
 
 async function main(): Promise<void> {
@@ -149,12 +153,14 @@ async function main(): Promise<void> {
     await promisify(execFile)('npx', ['electron-vite', 'build'], { cwd: APP_DIR, timeout: 240_000 })
   }
   const backend = await startE2EBackend()
+  const email = 'nguyen.van.a@example.com'
+  await backend.saveGeminiKey(email)
   const configHome = mkdtempSync(join(tmpdir(), 'vca-shots-config-'))
   const app = await launchApp({
     appDir: APP_DIR,
     configHome,
-    env: { VOICE_BACKEND_URL: backend.url, VOICE_BACKEND_DEV_EMAIL: 'nguyen.van.a@example.com' },
-    ...(existsSync(SPEECH_WAV) ? { fakeMicWav: SPEECH_WAV } : {})
+    env: { VOICE_BACKEND_URL: backend.url, VOICE_BACKEND_DEV_EMAIL: email },
+    ...(existsSync(SPEECH_WAV) ? { fakeMicWav: clipWithPause(SPEECH_WAV, configHome) } : {})
   })
   const reports: ShotReport[] = []
   try {
@@ -176,7 +182,7 @@ async function main(): Promise<void> {
       'spoken command',
       45_000
     )
-    await app.waitFor(`!document.body.innerText.includes('Đang phân tích')`, 'answer')
+    await app.waitFor(answeredSince(0), 'answer')
     await capture(app, outDir, '3-voice', reports)
 
     if (await app.evaluate<boolean>(`!!document.querySelector('.mic-btn-stop')`)) {
@@ -186,8 +192,44 @@ async function main(): Promise<void> {
     await app.waitFor(`!!document.querySelector('.transcription-details')`, 'details')
     await capture(app, outDir, '4-voice-details', reports)
 
+    if (await app.evaluate<boolean>(`!document.querySelector('.wake-setting input')?.disabled`)) {
+      await app.evaluate(`document.querySelector('.wake-setting input').click()`)
+      await app.waitFor(
+        `document.querySelector('.vad-main-text').innerText === ${JSON.stringify(vi.voice.asleep('')[0])}`,
+        'waiting for the wake phrase'
+      )
+      await capture(app, outDir, '5-asleep', reports)
+    }
+
+    let shown: typeof vi = vi
+    for (const [lang, messages, command] of [
+      ['vi', vi, 'Ngày mai tôi có lịch gì?'],
+      ['en', en, 'What do I have tomorrow?'],
+      ['zh', zh, '明天我有什么安排？']
+    ] as const) {
+      await app.clickButton(shown.header.settings)
+      await click(app, button(shown.settings.tabs.general, '.settings-tabs'), 'general settings')
+      const language = field(shown.settings.general.language)
+      await app.waitFor(language, 'settings')
+      if (lang !== 'vi') {
+        await choose(app, language, lang)
+        await app.waitFor(`document.documentElement.lang === '${lang}'`, `app in ${lang}`)
+      }
+      for (const [tab, name] of Object.entries(messages.settings.tabs)) {
+        await click(app, button(name, '.settings-tabs'), name)
+        await capture(app, outDir, `6-settings-${lang}-${tab}`, reports)
+      }
+      await app.evaluate(`document.querySelector('dialog .dialog-close').click()`)
+      shown = messages
+      const before = await app.evaluate<number>(ANSWERS)
+      await app.typeCommand(command)
+      await app.waitFor(`${ANSWERS} > ${before}`, `answer in ${lang}`, 30_000)
+      await new Promise((r) => setTimeout(r, 1000))
+      await capture(app, outDir, `7-main-${lang}`, reports)
+    }
+
     await app.evaluate(LONG_HEADER)
-    await capture(app, outDir, '5-long-header', reports)
+    await capture(app, outDir, '8-long-header', reports)
   } finally {
     await app.close()
     await backend.stop()

@@ -12,11 +12,15 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { after, afterEach, before, describe, it } from 'node:test'
 import { promisify } from 'node:util'
+import { vi } from '../../src/shared/i18n/vi'
 import { startE2EBackend, type E2EBackend } from './backendHarness'
-import { launchApp, type ElectronApp } from './electronApp'
+import { answeredSince, clipWithPause, launchApp, type ElectronApp } from './electronApp'
 
 const APP_DIR = resolve(__dirname, '../..')
 const SPEECH_WAV = process.env['E2E_SPEECH_WAV'] ?? '/usr/share/sounds/alsa/Front_Center.wav'
+/** How much is seen of each dot of the microphone button, in px. */
+const DOTS = `() => [...document.querySelectorAll('.mic-btn .voice-dots i')].map((dot) =>
+  dot.offsetHeight - 2 * parseFloat(getComputedStyle(dot).clipPath.slice('inset('.length)))`
 const hasDisplay =
   process.platform !== 'linux' || !!process.env['DISPLAY'] || !!process.env['WAYLAND_DISPLAY']
 
@@ -37,7 +41,7 @@ describe(
         appDir: APP_DIR,
         configHome,
         env: { VOICE_BACKEND_URL: backend.url, VOICE_BACKEND_DEV_EMAIL: email },
-        ...(existsSync(SPEECH_WAV) ? { fakeMicWav: SPEECH_WAV } : {})
+        ...(existsSync(SPEECH_WAV) ? { fakeMicWav: clipWithPause(SPEECH_WAV, work) } : {})
       })
 
     /** Waits until a new assistant answer (not the "processing" placeholder) is shown, and returns it. */
@@ -45,11 +49,7 @@ describe(
       before: number,
       label: string
     ): Promise<{ text: string; intent: string }> => {
-      await app.waitFor(
-        `[...document.querySelectorAll('.chat-message.assistant')].filter((x) => !x.innerText.startsWith('Đang phân tích')).length > ${before} && !document.body.innerText.includes('Đang phân tích')`,
-        label,
-        30_000
-      )
+      await app.waitFor(answeredSince(before), label, 30_000)
       return app.lastAssistant()
     }
 
@@ -67,6 +67,18 @@ describe(
       return waitAnswer(before, `answer to "${label}"`)
     }
 
+    /** The microphone button: its size, the pictures in it, and how much is seen of each dot, in px. */
+    const micButton = (): Promise<{ size: number[]; microphones: number; dots: number[] }> =>
+      app.evaluate(`(() => {
+        const button = document.querySelector('.mic-btn')
+        const { width, height } = button.getBoundingClientRect()
+        return {
+          size: [width, height],
+          microphones: button.querySelectorAll('svg').length,
+          dots: (${DOTS})()
+        }
+      })()`)
+
     const pendingButtons = (): Promise<number> =>
       app.evaluate<number>(`document.querySelectorAll('.pending-btn').length`)
 
@@ -76,6 +88,7 @@ describe(
         timeout: 240_000
       })
       backend = await startE2EBackend()
+      await backend.saveGeminiKey(email)
       app = await launch()
     })
 
@@ -125,7 +138,7 @@ describe(
       const answer = await ask('Tạo lịch họp nhóm ngày mai lúc 9 giờ')
       assert.equal(answer.intent, 'CREATE_EVENT')
       assert.match(answer.text, /Đã tạo lịch "Họp nhóm"/)
-      assert.match(answer.text, /09:00 • \d{2}\/\d{2}\/\d{4}/) // event card in the user's zone
+      assert.match(answer.text, /09:00 – \d{2}:\d{2}\s+\S.*, \d{2}\/\d{2}\/\d{4}/) // event card in the user's zone
       const deadline = Date.now() + 10_000
       while (
         backend.count('POST', '/api/v1/tts/synthesize') === ttsBefore &&
@@ -166,6 +179,43 @@ describe(
       assert.match((await ask('Ngày mai tôi có lịch gì?')).text, /13:00/)
     })
 
+    it('asks when a new event should start, and creates it at the start clicked', async () => {
+      const question = await ask('Tạo lịch gọi Alice')
+      assert.equal(question.intent, 'CREATE_EVENT')
+      assert.match(question.text, /Bạn muốn đặt lịch "Gọi Alice" vào lúc nào\?/)
+      const starts = await app.evaluate<string[]>(
+        `[...document.querySelectorAll('.choice-btn .choice-label')].map((x) => x.innerText)`
+      )
+      assert.ok(starts.length >= 1 && starts.length <= 4, starts.join(' | '))
+      // The numbered lines of the reply are the buttons, not text.
+      assert.doesNotMatch(question.text, /^1\. /m)
+      const last = starts.at(-1) ?? ''
+      const done = await click(last)
+      assert.equal(done.intent, 'CREATE_EVENT', done.text)
+      assert.match(done.text, /Đã tạo lịch "Gọi Alice"/)
+      assert.match(done.text, new RegExp(last.slice(-5)))
+      assert.equal(await app.evaluate<number>(`document.querySelectorAll('.choice-btn').length`), 0)
+    })
+
+    it('takes another time from the date and time picker, or cancels', async () => {
+      await ask('Tạo lịch gọi Bob')
+      const day = new Date(Date.now() + 3 * 86_400_000)
+      const date = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`
+      await app.evaluate(`(() => {
+        const input = document.querySelector('.choice-time-input')
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '${date}T15:30')
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })()`)
+      const done = await click('Chọn giờ này')
+      assert.equal(done.intent, 'CREATE_EVENT', done.text)
+      assert.match(done.text, /Đã tạo lịch "Gọi Bob" \(15:30 - 16:00/)
+
+      await ask('Tạo lịch gọi Carol')
+      const cancelled = await click('Hủy')
+      assert.equal(cancelled.intent, 'REJECT_ACTION', cancelled.text)
+      assert.match(cancelled.text, /lịch "Gọi Carol" chưa được tạo/)
+    })
+
     it(
       'runs a spoken command end to end (mic → VAD → STT → agent → TTS)',
       { skip: !existsSync(SPEECH_WAV) },
@@ -176,11 +226,40 @@ describe(
         const userMessages = `[...document.querySelectorAll('.chat-message.user')].filter((m) => m.innerText.includes(${JSON.stringify(transcript)})).length`
         const typedBefore = await app.evaluate<number>(userMessages)
         const answersBefore = await app.assistantCount()
+        assert.deepEqual(await micButton(), { size: [42, 42], microphones: 1, dots: [] })
+        await app.evaluate(`(() => {
+          window.dotFrames = []
+          const look = () => {
+            const dots = (${DOTS})()
+            if (dots.length) window.dotFrames.push({ dots, state: document.querySelector('.vad-main-text').innerText })
+            if (window.dotFrames) requestAnimationFrame(look)
+          }
+          look()
+        })()`)
         await app.clickButton('Bắt đầu nghe')
         await app.waitFor(`${userMessages} > ${typedBefore}`, 'spoken command in the chat', 45_000)
         await waitAnswer(answersBefore, 'answer to the spoken command')
         await app.waitFor(`!!document.querySelector('.mic-btn-stop')`, 'Dừng nghe button')
+        const listening = await micButton()
+        assert.deepEqual([listening.size, listening.microphones], [[42, 42], 0])
+        assert.equal(listening.dots.length, 4)
+        const frames = await app.evaluate<Array<{ dots: number[]; state: string }>>(
+          `(() => { const frames = window.dotFrames; window.dotFrames = null; return frames })()`
+        )
         await app.clickButton('Dừng nghe')
+        assert.deepEqual(await micButton(), { size: [42, 42], microphones: 1, dots: [] })
+
+        assert.ok(
+          frames.some(({ dots }) => dots.every((seen) => seen === 5)),
+          'nobody talks: four dots'
+        )
+        const highest = frames
+          .filter(({ state }) => state === vi.voice.states.speaking[0])
+          .map(({ dots }) => dots)
+          .reduce((a, b) => (Math.max(...a) >= Math.max(...b) ? a : b))
+        assert.ok(Math.max(...highest) > 12, `a voice stretches them: ${highest}`)
+        assert.ok(Math.max(...highest) - Math.min(...highest) > 3, `like a wave: ${highest}`)
+
         const answer = await app.lastAssistant()
         assert.equal(answer.intent, 'LIST_EVENTS', answer.text)
         assert.match(answer.text, /Ăn trưa/)
@@ -191,6 +270,27 @@ describe(
         assert.match(await app.text(), new RegExp(transcript)) // transcription panel
       }
     )
+
+    it('stays at the newest message while the window changes its shape', async () => {
+      const left = `(({ scrollHeight, scrollTop, clientHeight }) => scrollHeight - scrollTop - clientHeight)(document.querySelector('.chat-feed'))`
+      await app.waitFor(`${left} <= 1`, 'the newest message')
+      for (const [width, height] of [
+        [1280, 820],
+        [960, 720],
+        [720, 900],
+        [360, 640],
+        [960, 720]
+      ]) {
+        await app.cdp('Emulation.setDeviceMetricsOverride', {
+          width,
+          height,
+          deviceScaleFactor: 1,
+          mobile: false
+        })
+        await app.waitFor(`innerWidth === ${width} && ${left} <= 1`, `the end at ${width} px`)
+      }
+      await app.cdp('Emulation.clearDeviceMetricsOverride')
+    })
 
     it('stays signed in when the server rotates its signing key', async () => {
       await backend.restart({ JWT_SECRET: randomUUID() + randomUUID() })
