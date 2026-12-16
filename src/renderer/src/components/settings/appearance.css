@@ -1,0 +1,243 @@
+/* The tab Appearance: a small picture of the app, the colours and the backgrounds to choose from. */
+.look-preview {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template: 30px minmax(0, 1fr) / minmax(72px, 24%) minmax(0, 1fr);
+  height: 178px;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  font-size: 12px;
+}
+/* In view while the settings further down are tried; the outline covers them up to the edge of the tab (20px). */
+@media (min-height: 640px) {
+  .look-preview {
+    position: sticky;
+    top: -6px;
+    outline: 14px solid var(--surface);
+  }
+  /* What gets the focus comes into view below it, not behind it. */
+  .settings-panels[data-tab='appearance'] {
+    scroll-padding-top: 216px;
+  }
+}
+@media (max-width: 639px) {
+  .look-preview {
+    top: 0;
+  }
+}
+.look-preview-picture,
+.look-preview-glass {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+}
+.look-preview-picture {
+  object-fit: cover;
+  opacity: 0;
+}
+[data-backdrop] .look-preview-picture {
+  opacity: var(--picture-strength);
+}
+/* The header and the list are one piece of glass, so the picture in it fits the one around it. */
+[data-backdrop] .look-preview-glass {
+  background:
+    linear-gradient(var(--veil), var(--veil)),
+    var(--bg) var(--frost) center / cover no-repeat;
+  clip-path: polygon(0 0, 100% 0, 100% 30px, max(72px, 24%) 30px, max(72px, 24%) 100%, 0 100%);
+}
+.look-preview-head {
+  grid-column: 1 / -1;
+  padding: 0 14px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+  font-weight: 700;
+  line-height: 29px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.look-preview-list {
+  display: grid;
+  align-content: start;
+  gap: 9px;
+  padding: 13px 14px;
+  border-right: 1px solid var(--line);
+}
+.look-preview-list i {
+  height: 7px;
+  border-radius: 4px;
+  background: var(--text-soft);
+  opacity: 0.45;
+}
+.look-preview-list i:first-child {
+  width: 78%;
+  background: var(--primary);
+  opacity: 1;
+}
+.look-preview-list i:last-child {
+  width: 62%;
+}
+.look-preview-chat {
+  display: grid;
+  align-content: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 16px;
+}
+.look-preview-question,
+.look-preview-answer {
+  max-width: 100%;
+  padding: 7px 12px;
+  border-radius: 12px;
+}
+.look-preview-question {
+  justify-self: end;
+  border-end-end-radius: 4px;
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.look-preview-answer {
+  display: grid;
+  gap: 7px;
+  justify-items: start;
+  justify-self: start;
+  border: 1px solid var(--line);
+  border-start-start-radius: 4px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-small);
+}
+.look-preview-answer span {
+  padding: 2px 10px;
+  border-radius: 6px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.look-swatches,
+.look-tiles {
+  display: grid;
+  gap: 10px 8px;
+  width: 100%;
+  padding-top: 8px;
+}
+.look-swatches {
+  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+}
+.look-tiles {
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+}
+.look-swatch,
+.look-tile {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  min-width: 0;
+  cursor: pointer;
+}
+.settings-row :is(.look-swatch, .look-tile) {
+  font-size: 12px;
+  font-weight: 500;
+  text-align: center;
+}
+:is(.look-swatch, .look-tile) input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+/* Two colours of each palette, made like those in use (main.css) but from its own hue. */
+.look-swatch {
+  --vivid: var(--vivid-light);
+  --turned: l calc(c * var(--vivid)) calc(h + var(--turn));
+}
+[data-theme='dark'] .look-swatch {
+  --vivid: var(--vivid-dark);
+}
+.look-swatch i {
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: linear-gradient(
+    135deg,
+    oklch(from var(--base-primary) var(--turned)) 50%,
+    oklch(from var(--base-primary-soft) var(--turned)) 50%
+  );
+}
+/* Any colour: the wheel of them around the one that is set. */
+.look-swatch[data-palette='own'] i {
+  border: 0;
+  background:
+    radial-gradient(oklch(from var(--base-primary) var(--turned)) 10px, transparent 10.5px),
+    conic-gradient(in oklch longer hue, oklch(0.72 0.13 0), oklch(0.72 0.13 359));
+}
+.look-tile-picture {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--bg);
+}
+.look-tile-picture > * {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+:is(.look-swatch, .look-tile):hover :is(i, .look-tile-picture) {
+  border-color: var(--primary);
+}
+:is(.look-swatch, .look-tile) input:checked + * {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
+}
+:is(.look-swatch, .look-tile):has(:checked) > span:last-child {
+  font-weight: 700;
+}
+:is(.look-swatch, .look-tile):has(:focus-visible) {
+  border-radius: var(--radius-sm);
+  outline: 3px solid var(--focus);
+  outline-offset: 4px;
+}
+.look-hue {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  margin-top: 8px;
+}
+.look-hue input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 14px;
+  margin: 13px 0;
+  appearance: none;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right in oklch longer hue,
+    oklch(0.72 0.13 0),
+    oklch(0.72 0.13 359)
+  );
+}
+.look-hue input::-webkit-slider-thumb {
+  width: 24px;
+  height: 24px;
+  appearance: none;
+  border: 4px solid var(--surface);
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 0 1px var(--text-muted);
+  cursor: grab;
+}

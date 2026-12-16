@@ -1,0 +1,306 @@
+/*
+ * What moves in the app. It all stands in one rule, so nothing of it is left when the animations are turned off in the
+ * settings or the system asks for less motion (look/look.ts). Only transforms and opacity are animated; everything ends
+ * as it is drawn without, and what repeats does so only while something is going on.
+ */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes from-left {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+}
+@keyframes from-right {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.5) rotate(-12deg);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.14) rotate(3deg);
+  }
+}
+@keyframes unfold {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+}
+@keyframes drawer {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes think {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+    transform: none;
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-4px);
+  }
+}
+@keyframes breathe {
+  to {
+    opacity: 0.3;
+  }
+}
+@keyframes sound {
+  50% {
+    transform: scaleY(0.4);
+  }
+}
+@keyframes ring {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--model) 55%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 11px transparent;
+  }
+}
+@keyframes notice-out {
+  to {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+@keyframes sheen {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+:root:not([data-motion='off']) {
+  --glide: cubic-bezier(0.2, 0.8, 0.25, 1);
+  --spring: cubic-bezier(0.3, 1.5, 0.5, 1);
+
+  /* The second, third… of a list comes a little later. */
+  :is(
+    .event-card,
+    .choice-btn,
+    .agenda-list > li,
+    .conversation-list > li,
+    .suggestion-chip,
+    .settings-panel > *
+  ) {
+    animation: rise 300ms var(--glide) both;
+
+    &:nth-child(2) {
+      animation-delay: 40ms;
+    }
+    &:nth-child(3) {
+      animation-delay: 80ms;
+    }
+    &:nth-child(4) {
+      animation-delay: 120ms;
+    }
+    &:nth-child(5) {
+      animation-delay: 160ms;
+    }
+    &:nth-child(n + 6) {
+      animation-delay: 200ms;
+    }
+  }
+
+  /* The chat. */
+  .chat-message.user {
+    animation: from-right 260ms var(--glide);
+  }
+  .chat-message.assistant {
+    animation: from-left 260ms var(--glide);
+  }
+  .chat-empty {
+    animation: rise 420ms var(--glide);
+  }
+  .voice-mark i {
+    animation: sound 700ms ease-in-out 3;
+
+    &:nth-child(2) {
+      animation-delay: 90ms;
+    }
+    &:nth-child(3) {
+      animation-delay: 180ms;
+    }
+    &:nth-child(4) {
+      animation-delay: 270ms;
+    }
+    &:nth-child(5) {
+      animation-delay: 360ms;
+    }
+  }
+  .thinking i {
+    animation: think 1.1s ease-in-out infinite;
+
+    &:nth-child(2) {
+      animation-delay: 140ms;
+    }
+    &:nth-child(3) {
+      animation-delay: 280ms;
+    }
+  }
+  .event-card {
+    transition: box-shadow 200ms ease;
+  }
+  .event-card:hover {
+    box-shadow: var(--shadow-small);
+  }
+  .agenda-row {
+    transition:
+      background-color var(--ease),
+      border-color var(--ease),
+      transform 200ms var(--glide);
+  }
+  .agenda-row:hover {
+    transform: translateX(3px);
+  }
+  .agenda-panel > summary::after {
+    transition: transform 200ms var(--glide);
+  }
+  .voice-card,
+  .agenda-panel {
+    animation: rise 360ms var(--glide);
+  }
+
+  /* The list of conversations. */
+  .sidebar {
+    animation: from-left 260ms var(--glide);
+  }
+  .sidebar-drawer[open] {
+    animation: drawer 260ms var(--glide);
+  }
+  .conversation-confirm {
+    animation: rise 200ms var(--glide);
+  }
+
+  /* Which model answers. */
+  .model-badge-icon {
+    animation: pop 420ms var(--glide);
+  }
+  .model-badge[data-state='loading'] .model-badge-icon {
+    animation: breathe 700ms ease-in-out infinite alternate;
+  }
+  .model-spot:has(.model-notice) .model-badge {
+    animation: ring 1s ease-out 3;
+  }
+  .model-notice {
+    animation:
+      unfold 280ms var(--glide),
+      notice-out 300ms 5.7s ease-in forwards;
+  }
+
+  /* Buttons give way under the finger. */
+  :is(
+      .btn,
+      .pending-btn,
+      .choice-btn,
+      .suggestion-chip,
+      .mic-btn,
+      .nav-action,
+      .theme-toggle,
+      .model-badge,
+      .conversation-new,
+      .settings-tab
+    ):active:not(:disabled, [aria-disabled='true']) {
+    transform: scale(0.96);
+  }
+  .theme-toggle-icon svg {
+    animation: pop 420ms var(--glide);
+  }
+
+  /* Dialogs. */
+  .workspace-dialog[open] {
+    animation: unfold 260ms var(--glide);
+  }
+  .workspace-dialog::backdrop,
+  .sidebar-drawer::backdrop {
+    animation: fade 220ms ease;
+  }
+
+  /* The settings. */
+  .settings-tab {
+    transition:
+      background-color 200ms ease,
+      color 200ms ease,
+      transform 200ms var(--glide);
+  }
+  .settings-tab:hover svg {
+    transform: scale(1.12);
+  }
+  .settings-tab svg {
+    transition: transform 240ms var(--spring);
+  }
+  .settings-tab[aria-selected='true'] svg {
+    animation: pop 380ms var(--glide);
+  }
+  .settings-tab::before {
+    transition: transform 260ms var(--glide);
+  }
+  .settings-switch {
+    transition:
+      --knob 240ms var(--spring),
+      background-color 200ms ease,
+      border-color 200ms ease;
+  }
+  .settings-choices label {
+    transition:
+      background-color 200ms ease,
+      color 200ms ease;
+  }
+  .settings-meter span {
+    position: relative;
+    overflow: hidden;
+    transition: width 450ms var(--glide);
+
+    &::after {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+      animation: sheen 1.4s ease-in-out infinite;
+      content: '';
+    }
+  }
+  .settings-confirm,
+  .settings-feedback:not(:empty),
+  .settings-error {
+    animation: rise 220ms var(--glide);
+  }
+  .engine {
+    transition:
+      background-color 220ms ease,
+      border-color 220ms ease,
+      box-shadow 220ms ease,
+      transform 220ms var(--glide);
+  }
+  .engine:hover:not(:has(:disabled)) {
+    box-shadow: var(--shadow-small);
+    transform: translateY(-2px);
+  }
+  .engine:active:not(:has(:disabled)) {
+    transform: scale(0.985);
+  }
+  .engine:has(:checked) :is(.engine-icon .icon, .engine-state) {
+    animation: pop 420ms var(--glide);
+  }
+}

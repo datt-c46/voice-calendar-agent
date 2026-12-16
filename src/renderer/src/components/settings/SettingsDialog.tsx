@@ -1,0 +1,202 @@
+import { Activity, useEffect, useId, useState, type KeyboardEvent } from 'react'
+import type { UserSettings } from '../../../../shared/backend'
+import type { AppInfoDTO, AuthStatusDTO, CalendarStatusDTO } from '../../../../shared/ipc'
+import { useAccountSettings } from '../../hooks/useAccountSettings'
+import { useLoad } from '../../hooks/useLoad'
+import { useMediaQuery } from '../../hooks/useMediaQuery'
+import { useText } from '../../hooks/useText'
+import type { WakePhrase } from '../../hooks/useWakePhrase'
+import { defaultTtsService } from '../../services/tts/ttsService'
+import { isGeminiVoice, readVoices } from '../../utils/voices'
+import { WorkspaceDialog } from '../WorkspaceDialog'
+import { AboutTab } from './AboutTab'
+import type { AccountActions } from './accountActions'
+import { AccountTab } from './AccountTab'
+import { AiTab } from './AiTab'
+import { AppearanceTab } from './AppearanceTab'
+import { CalendarTab } from './CalendarTab'
+import { Button } from './controls'
+import { GeneralTab } from './GeneralTab'
+import { MicrophoneTab } from './MicrophoneTab'
+import { SpeechTab } from './SpeechTab'
+import { TabIcon, type SettingsTab } from './TabIcon'
+import './settings.css'
+
+const TABS: readonly SettingsTab[] = [
+  'general',
+  'appearance',
+  'speech',
+  'microphone',
+  'ai',
+  'calendar',
+  'account',
+  'about'
+]
+const NEXT_TAB: Partial<Record<string, number>> = {
+  ArrowDown: 1,
+  ArrowRight: 1,
+  ArrowUp: -1,
+  ArrowLeft: -1
+}
+
+const SELECTED_TAB = '.settings-tab[aria-selected="true"]'
+
+const readAppInfo = (): Promise<AppInfoDTO> => window.api.getAppInfo()
+
+interface SettingsDialogProps {
+  tab: SettingsTab
+  onTabChange: (tab: SettingsTab) => void
+  onClose: () => void
+  auth: AuthStatusDTO
+  calendar: CalendarStatusDTO | null
+  signingIn: boolean
+  wake: WakePhrase
+  shortcutActive: boolean
+  actions: AccountActions
+  /** Runs for every account setting the server has taken. */
+  onSettingsSaved: (patch: Partial<UserSettings>) => void
+}
+
+export function SettingsDialog({
+  tab,
+  onTabChange,
+  onClose,
+  auth,
+  calendar,
+  signingIn,
+  wake,
+  shortcutActive,
+  actions,
+  onSettingsSaved
+}: SettingsDialogProps): React.JSX.Element {
+  const { app, settings: t } = useText()
+  const { account, status, retry } = useAccountSettings(onSettingsSaved)
+  const { state: voices, retry: reloadVoices } = useLoad(readVoices)
+  const { state: appInfo } = useLoad(readAppInfo)
+  const info = appInfo.status === 'ready' ? appInfo.value : null
+  const windowControls = info?.windowControls === true
+  const narrow = useMediaQuery('(max-width: 639px)')
+  // A tab keeps what was typed in it, and the result of what it is doing, while another one is shown.
+  const [opened, setOpened] = useState<ReadonlySet<SettingsTab>>(() => new Set([tab]))
+  const id = useId()
+  const tabId = (name: SettingsTab): string => `${id}-tab-${name}`
+  const panelId = (name: SettingsTab): string => `${id}-panel-${name}`
+
+  useEffect(() => {
+    document.querySelector<HTMLElement>(SELECTED_TAB)?.focus()
+  }, [])
+
+  // In a narrow window the tabs are a strip that scrolls: never leave the chosen one half hidden.
+  useEffect(() => {
+    document.querySelector(SELECTED_TAB)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [tab])
+
+  function show(next: SettingsTab): void {
+    setOpened((previous) => new Set(previous).add(next))
+    onTabChange(next)
+  }
+
+  function onKeyDown(event: KeyboardEvent): void {
+    const step = NEXT_TAB[event.key]
+    let index: number
+    if (step) index = (TABS.indexOf(tab) + step + TABS.length) % TABS.length
+    else if (event.key === 'Home') index = 0
+    else if (event.key === 'End') index = TABS.length - 1
+    else return
+    event.preventDefault()
+    show(TABS[index])
+    document.getElementById(tabId(TABS[index]))?.focus()
+  }
+
+  /** Gemini's voices come and go with its key. */
+  function geminiKeyChanged(saved: boolean): void {
+    reloadVoices()
+    void defaultTtsService.reinitialize()
+    if (!saved && account?.value.ttsVoiceId && isGeminiVoice(account.value.ttsVoiceId))
+      void account.save({ ttsVoiceId: null })
+  }
+
+  const panels: Record<SettingsTab, () => React.JSX.Element> = {
+    general: () => (
+      <GeneralTab
+        account={account}
+        voices={voices.status === 'ready' ? voices.value : null}
+        windowControls={windowControls}
+      />
+    ),
+    appearance: () => <AppearanceTab />,
+    speech: () => <SpeechTab account={account} voices={voices} onReloadVoices={reloadVoices} />,
+    microphone: () => (
+      <MicrophoneTab wake={wake} windowControls={windowControls} shortcutActive={shortcutActive} />
+    ),
+    ai: () => <AiTab onGeminiKey={geminiKeyChanged} />,
+    calendar: () => (
+      <CalendarTab
+        account={account}
+        auth={auth}
+        calendar={calendar}
+        signingIn={signingIn}
+        actions={actions}
+      />
+    ),
+    account: () => <AccountTab auth={auth} actions={actions} />,
+    about: () => <AboutTab info={info} wake={wake} />
+  }
+
+  return (
+    <WorkspaceDialog
+      title={app.settings}
+      wide
+      status={account?.saving ? t.saving : account?.saved ? t.saved : ''}
+      onClose={onClose}
+    >
+      <div className="settings">
+        <div
+          className="settings-tabs"
+          role="tablist"
+          aria-label={t.tabList}
+          aria-orientation={narrow ? 'horizontal' : 'vertical'}
+          onKeyDown={onKeyDown}
+        >
+          {TABS.map((name) => (
+            <button
+              key={name}
+              type="button"
+              role="tab"
+              id={tabId(name)}
+              className="settings-tab"
+              aria-selected={name === tab}
+              aria-controls={name === tab ? panelId(name) : undefined}
+              tabIndex={name === tab ? 0 : -1}
+              onClick={() => show(name)}
+            >
+              <TabIcon tab={name} />
+              {t.tabs[name]}
+            </button>
+          ))}
+        </div>
+        <div className="settings-panels" data-tab={tab}>
+          {status === 'error' && (
+            <div className="notice notice-warn settings-notice" role="alert">
+              <p>{t.loadFailed}</p>
+              <Button onClick={retry}>{t.reload}</Button>
+            </div>
+          )}
+          {TABS.filter((name) => opened.has(name)).map((name) => (
+            <Activity key={name} mode={name === tab ? 'visible' : 'hidden'}>
+              <div
+                className="settings-panel"
+                role="tabpanel"
+                id={panelId(name)}
+                aria-labelledby={tabId(name)}
+              >
+                <h3>{t.tabs[name]}</h3>
+                {panels[name]()}
+              </div>
+            </Activity>
+          ))}
+        </div>
+      </div>
+    </WorkspaceDialog>
+  )
+}
