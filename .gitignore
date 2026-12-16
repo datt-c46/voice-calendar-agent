@@ -16,3 +16,10 @@ test_out.wav
 .idea/
 
 
+
+# Small speech models (pnpm stt:model)
+resources/stt-vi/*.onnx
+resources/stt-vi/*.part
+resources/stt-vi/tokens.txt
+resources/kws-en-zh/*
+!resources/kws-en-zh/README.md

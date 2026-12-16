@@ -8,12 +8,20 @@ import { createMockResponseStream } from '../services/streaming'
 import { TTSQueueProgress } from '../services/tts/types'
 import { defaultLatencyTracker, LatencyMetrics } from '../services/telemetry'
 import { parseIpcError } from '../../../shared/errors'
+import { getLang, text } from '../../../shared/i18n'
 import { vadAssetBaseUrl } from '../utils/vadAssets'
 import { stateAfterPlayback } from '../utils/voiceState'
-import type { AgentCommandResult } from '../../../shared/ipc'
+import { playChime } from '../utils/chime'
+import { commandWords, readHeardSpeech } from '../utils/heardSpeech'
+import { IdleClock } from '../utils/idleClock'
+import { deviceSettings } from '../utils/deviceSettings'
+import { END_OF_SPEECH_PAUSE_MS } from '../../../shared/speech'
+import type { AgentCommandResult, LocalSpeechResult } from '../../../shared/ipc'
 
 export type VadState =
   | 'idle'
+  /** Microphone on, waiting for the wake phrase: speech is checked on this machine and goes nowhere else. */
+  | 'asleep'
   | 'initializing'
   | 'listening'
   | 'speaking'
@@ -46,12 +54,27 @@ export type AgentExecutionResult = AgentCommandResult
 export interface UseVoiceActivityOptions {
   onVoiceCommand?: (text: string) => Promise<AgentExecutionResult | undefined>
   isAssistantSpeaking?: boolean
+  /** Wake phrase mode: go back to waiting for the phrase after a while without commands. */
+  sleepWhenIdle?: boolean
+}
+
+/** `awake` takes every utterance as a command; `asleep` waits for the wake phrase. */
+export type ListenMode = 'awake' | 'asleep'
+
+/** The on-device model's reading of the audio; null when it is not installed or fails. */
+async function listenLocally(audio: Float32Array): Promise<LocalSpeechResult | null> {
+  try {
+    return await window.api.listenLocally(audio)
+  } catch (err) {
+    console.warn('[STT] On-device recognition failed:', parseIpcError(err).message)
+    return null
+  }
 }
 
 export interface UseVoiceActivityReturn {
   vadState: VadState
   isSpeechDetected: boolean
-  start: () => Promise<void>
+  start: (mode?: ListenMode) => Promise<void>
   stop: () => void
   audioLevel: number
   error: string | null
@@ -73,7 +96,7 @@ export interface UseVoiceActivityReturn {
 }
 
 export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceActivityReturn {
-  const { onVoiceCommand } = options || {}
+  const { onVoiceCommand, sleepWhenIdle = false } = options || {}
   const mic = useMicrophone()
   const [vadState, setVadState] = useState<VadState>('idle')
   const [isSpeechDetected, setIsSpeechDetected] = useState<boolean>(false)
@@ -102,6 +125,10 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
   const speechStartTimestampRef = useRef<number | null>(null)
   const speechEndTimeoutRef = useRef<number | null>(null)
   const isProcessingRef = useRef<boolean>(false)
+  const modeRef = useRef<ListenMode>('awake')
+  /** Someone is talking right now (do not fall asleep in the middle of a sentence). */
+  const inSpeechRef = useRef<boolean>(false)
+  const idleClock = useRef(new IdleClock())
 
   // Subscribe to TTS Service status
   useEffect(() => {
@@ -150,6 +177,8 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
     defaultLatencyTracker.recordCancel('User stopped microphone')
     listenVersion.current++
     isProcessingRef.current = false
+    inSpeechRef.current = false
+    modeRef.current = 'awake'
     defaultTtsService.stop()
     isAssistantSpeakingRef.current = false
     void destroyVad()
@@ -157,6 +186,37 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
     setVadState('idle')
     setIsSpeechDetected(false)
   }, [vadState, destroyVad, mic])
+
+  /** Called by the wake phrase or the button: every utterance is a command from now on. */
+  const wakeUp = useCallback((): void => {
+    modeRef.current = 'awake'
+    idleClock.current.restart(Date.now())
+    setError(null)
+    setVadState('listening')
+    void playChime('wake')
+  }, [])
+
+  // Wake phrase mode: after a while without an understood command, wait for the phrase again.
+  useEffect(() => {
+    if (!sleepWhenIdle) return
+    idleClock.current.restart(Date.now())
+    const timer = window.setInterval(() => {
+      if (modeRef.current === 'asleep' || !vadRef.current) return
+      const busy = isProcessingRef.current || isAssistantSpeakingRef.current
+      const limitMs = deviceSettings().awakeSeconds * 1000
+      const expired = idleClock.current.tick(Date.now(), busy, limitMs)
+      if (!expired || busy || inSpeechRef.current) return
+      if (speechEndTimeoutRef.current !== null) clearTimeout(speechEndTimeoutRef.current)
+      speechEndTimeoutRef.current = null
+      modeRef.current = 'asleep'
+      setIsSpeechDetected(false)
+      setError(null)
+      setVadState('asleep')
+      void playChime('sleep')
+      console.log('[Wake] No command for a while: waiting for the wake phrase again')
+    }, 500)
+    return () => window.clearInterval(timer)
+  }, [sleepWhenIdle])
 
   const stopSpeaking = useCallback((): void => {
     defaultLatencyTracker.recordCancel('User stopped assistant speaking')
@@ -167,9 +227,9 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
   }, [])
 
   const speakResponse = useCallback(
-    async (text?: string): Promise<void> => {
-      const spoken = text
-        ? spokenReply({ message: text })
+    async (message?: string): Promise<void> => {
+      const spoken = message
+        ? spokenReply({ message })
         : agentResult
           ? spokenReply(agentResult)
           : ''
@@ -179,7 +239,7 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
           const stream = createMockResponseStream(spoken, { chunkDelayMs: 30 })
           await defaultTtsService.speakStream(stream)
         } finally {
-          setVadState(stateAfterPlayback(vadRef.current !== null))
+          setVadState(stateAfterPlayback(vadRef.current ? modeRef.current : 'off'))
         }
       }
     },
@@ -196,330 +256,371 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
     setInteractionId(null)
   }, [])
 
-  const start = useCallback(async (): Promise<void> => {
-    if (
-      vadState === 'initializing' ||
-      vadState === 'listening' ||
-      vadState === 'speaking' ||
-      vadState === 'transcribing' ||
-      vadState === 'processing' ||
-      vadState === 'speaking-assistant'
-    ) {
-      return
-    }
-
-    setVadState('initializing')
-    const version = ++listenVersion.current
-    const isCurrent = (): boolean => version === listenVersion.current
-    setError(null)
-
-    // Ensure any previously existing VAD instance is destroyed first
-    await destroyVad()
-    if (!isCurrent()) return
-
-    try {
-      // 1. Acquire microphone stream and AudioContext via M2.1 capture
-      const micResult = await mic.start()
-      if (!isCurrent()) return
-      if (!micResult) {
-        setVadState('error')
-        setError(mic.error || 'Không thể cấp quyền truy cập Microphone.')
+  const start = useCallback(
+    async (mode: ListenMode = 'awake'): Promise<void> => {
+      if (vadState === 'asleep') {
+        if (mode === 'awake') wakeUp()
+        return
+      }
+      if (
+        vadState === 'initializing' ||
+        vadState === 'listening' ||
+        vadState === 'speaking' ||
+        vadState === 'transcribing' ||
+        vadState === 'processing' ||
+        vadState === 'speaking-assistant'
+      ) {
         return
       }
 
-      const { stream, audioContext } = micResult
+      setVadState('initializing')
+      modeRef.current = mode
+      inSpeechRef.current = false
+      // Load the on-device model now, so the first words do not wait for it.
+      void window.api.getLocalSpeechStatus({ warmUp: true }).catch(() => undefined)
+      const version = ++listenVersion.current
+      const isCurrent = (): boolean => version === listenVersion.current
+      setError(null)
 
-      // Determine the asset base URL dynamically:
-      // In development / HTTP dev server, use the full origin path (e.g. "http://localhost:5173/vad/")
-      // In production / file protocol, use "./vad/"
-      const vadBaseUrl = vadAssetBaseUrl(window.location.href)
+      // Ensure any previously existing VAD instance is destroyed first
+      await destroyVad()
+      if (!isCurrent()) return
 
-      // 2. Configure Silero VAD options
-      const vadOptions: Partial<RealTimeVADOptions> = {
-        getStream: async () => stream,
-        audioContext: audioContext,
-        baseAssetPath: vadBaseUrl,
-        onnxWASMBasePath: vadBaseUrl,
-        positiveSpeechThreshold: 0.5,
-        negativeSpeechThreshold: 0.35,
-        redemptionMs: 400,
-        minSpeechMs: 250,
-        preSpeechPadMs: 400,
-        startOnLoad: true,
-        ortConfig: (ort) => {
-          ort.env.logLevel = 'error'
-          ort.env.wasm.numThreads = 1
-          ort.env.wasm.simd = true
-          ort.env.wasm.proxy = false
-          ort.env.wasm.wasmPaths = vadBaseUrl
-        },
-        onSpeechStart: () => {
-          if (!isCurrent()) return
-          if (isAssistantSpeakingRef.current || Date.now() < assistantCooldownUntilRef.current) {
-            console.log(
-              '[VAD] Ignored speech start: Assistant TTS is active (feedback loop suppression)'
-            )
-            return
-          }
+      try {
+        // 1. Acquire microphone stream and AudioContext via M2.1 capture
+        const micResult = await mic.start()
+        if (!isCurrent()) return
+        if (!micResult) {
+          setVadState('error')
+          setError(mic.error || text().mic.failed)
+          return
+        }
 
-          console.log('[VAD] Speech start detected')
+        const { stream, audioContext } = micResult
 
-          if (speechEndTimeoutRef.current !== null) {
-            clearTimeout(speechEndTimeoutRef.current)
-            speechEndTimeoutRef.current = null
-          }
-          speechStartTimestampRef.current = Date.now()
-          const newId = defaultLatencyTracker.startInteraction()
-          setInteractionId(newId)
-          defaultLatencyTracker.recordEvent('SPEECH_START')
-          setIsSpeechDetected(true)
-          setVadState('speaking')
-        },
-        onSpeechEnd: async (audio: Float32Array) => {
-          if (!isCurrent()) return
-          if (isAssistantSpeakingRef.current || Date.now() < assistantCooldownUntilRef.current) {
-            console.log(
-              '[VAD] Ignored speech end segment: Assistant TTS is active (feedback loop suppression)'
-            )
-            return
-          }
+        // Determine the asset base URL dynamically:
+        // In development / HTTP dev server, use the full origin path (e.g. "http://localhost:5173/vad/")
+        // In production / file protocol, use "./vad/"
+        const vadBaseUrl = vadAssetBaseUrl(window.location.href)
 
-          const startTime = speechStartTimestampRef.current || Date.now()
-          const durationMs = Date.now() - startTime
-          console.log(
-            `[VAD] Speech end detected: duration=${durationMs}ms, samples=${audio.length}`
-          )
-
-          defaultLatencyTracker.recordEvent('SPEECH_END', {
-            durationMs,
-            samples: audio.length
-          })
-
-          setIsSpeechDetected(false)
-          setSpeechCount((prev) => prev + 1)
-          setLastSpeechInfo({
-            durationMs,
-            timestamp: Date.now(),
-            samples: audio.length
-          })
-
-          // Guard against concurrent processing races
-          if (audio.length === 0 || isProcessingRef.current) {
-            setVadState('speech-ended')
-            return
-          }
-
-          isProcessingRef.current = true
-          setVadState('transcribing')
-
-          const t_speechEnd = Date.now()
-
-          try {
-            // Step 1: Speech-to-text on voice-backend (IPC -> main -> server). The server detects Vietnamese or
-            // English itself, so no language is forced here.
-            defaultLatencyTracker.recordEvent('STT_START')
-            let recognizedText = ''
-            let detectedLang: string | undefined = 'vi'
-            let sttLatency = 0
-
-            if (window.api && window.api.transcribeAudio) {
-              const wavBase64 = float32ToWavBase64(audio, 16000)
-              const currentInteractionId = defaultLatencyTracker.getMetrics()?.interactionId
-              const sttResult = await window.api.transcribeAudio({
-                audioBase64: wavBase64,
-                sampleRate: 16000,
-                mimeType: 'audio/wav',
-                interactionId: currentInteractionId
-              })
-
-              if (!isCurrent()) return
-              recognizedText = sttResult.text ? sttResult.text.trim() : ''
-              detectedLang = sttResult.language
-              console.log(`[Voice Pipeline] STT result: "${recognizedText}"`)
-            }
-
-            const t_sttEnd = Date.now()
-            sttLatency = t_sttEnd - t_speechEnd
-
-            defaultLatencyTracker.recordEvent('STT_FIRST_RESULT', { text: recognizedText })
-            defaultLatencyTracker.recordEvent('STT_COMPLETE', {
-              text: recognizedText,
-              language: detectedLang
-            })
-
-            setTranscription(recognizedText)
-            setTranscriptionLatencyMs(sttLatency)
-            setTranscriptionLanguage(detectedLang)
-
-            // Step 2: Empty / Whitespace-only check (Section 8)
-            if (!recognizedText || recognizedText.length === 0) {
+        // 2. Configure Silero VAD options
+        const vadOptions: Partial<RealTimeVADOptions> = {
+          getStream: async () => stream,
+          audioContext: audioContext,
+          baseAssetPath: vadBaseUrl,
+          onnxWASMBasePath: vadBaseUrl,
+          positiveSpeechThreshold: 0.5,
+          negativeSpeechThreshold: 0.35,
+          redemptionMs: END_OF_SPEECH_PAUSE_MS,
+          minSpeechMs: 250,
+          preSpeechPadMs: 400,
+          startOnLoad: true,
+          ortConfig: (ort) => {
+            ort.env.logLevel = 'error'
+            ort.env.wasm.numThreads = 1
+            ort.env.wasm.simd = true
+            ort.env.wasm.proxy = false
+            ort.env.wasm.wasmPaths = vadBaseUrl
+          },
+          onSpeechStart: () => {
+            if (!isCurrent()) return
+            if (isAssistantSpeakingRef.current || Date.now() < assistantCooldownUntilRef.current) {
               console.log(
-                '[Voice Pipeline] Empty transcription received. Skipping Agent execution.'
+                '[VAD] Ignored speech start: Assistant TTS is active (feedback loop suppression)'
               )
-              defaultLatencyTracker.recordError('STT', 'Empty transcription received')
-              setError('Không nhận diện được nội dung.')
-              setVadState('listening')
               return
             }
 
-            // Step 3: Send to Existing Agent Orchestrator (Milestone 2.4)
-            if (onVoiceCommand) {
-              setVadState('processing')
-              const t_agentStart = Date.now()
-              defaultLatencyTracker.recordEvent('AGENT_START', { command: recognizedText })
+            inSpeechRef.current = true
+            speechStartTimestampRef.current = Date.now()
+            if (modeRef.current === 'asleep') return
+            console.log('[VAD] Speech start detected')
 
-              try {
-                const execResult = await onVoiceCommand(recognizedText)
-                if (!isCurrent()) return
-                const t_agentEnd = Date.now()
-                const agentLatency = t_agentEnd - t_agentStart
-                const totalLatency = t_agentEnd - t_speechEnd
+            if (speechEndTimeoutRef.current !== null) {
+              clearTimeout(speechEndTimeoutRef.current)
+              speechEndTimeoutRef.current = null
+            }
+            const newId = defaultLatencyTracker.startInteraction()
+            setInteractionId(newId)
+            defaultLatencyTracker.recordEvent('SPEECH_START')
+            setIsSpeechDetected(true)
+            setVadState('speaking')
+          },
+          onSpeechEnd: async (audio: Float32Array) => {
+            if (!isCurrent()) return
+            inSpeechRef.current = false
+            if (isAssistantSpeakingRef.current || Date.now() < assistantCooldownUntilRef.current) {
+              console.log(
+                '[VAD] Ignored speech end segment: Assistant TTS is active (feedback loop suppression)'
+              )
+              return
+            }
 
-                defaultLatencyTracker.recordEvent('AGENT_COMPLETE', {
-                  intent: execResult?.intent,
-                  success: execResult?.success
+            const t_speechEnd = Date.now()
+            const durationMs = t_speechEnd - (speechStartTimestampRef.current || t_speechEnd)
+
+            // Waiting for the wake phrase: anything else is dropped here, without leaving this machine.
+            let local: LocalSpeechResult | null | undefined
+            if (modeRef.current === 'asleep') {
+              if (audio.length === 0) return
+              local = await listenLocally(audio)
+              if (!isCurrent() || isProcessingRef.current) return
+              if (modeRef.current === 'asleep') {
+                if (!local?.wake) return
+                console.log('[Wake] Wake phrase heard')
+                wakeUp()
+                setInteractionId(defaultLatencyTracker.startInteraction())
+                defaultLatencyTracker.recordEvent('SPEECH_START')
+              }
+            }
+
+            console.log(
+              `[VAD] Speech end detected: duration=${durationMs}ms, samples=${audio.length}`
+            )
+
+            defaultLatencyTracker.recordEvent('SPEECH_END', {
+              durationMs,
+              samples: audio.length
+            })
+
+            setIsSpeechDetected(false)
+            setSpeechCount((prev) => prev + 1)
+            setLastSpeechInfo({
+              durationMs,
+              timestamp: Date.now(),
+              samples: audio.length
+            })
+
+            // Guard against concurrent processing races
+            if (audio.length === 0 || isProcessingRef.current) {
+              setVadState('speech-ended')
+              return
+            }
+
+            isProcessingRef.current = true
+            setVadState('transcribing')
+
+            try {
+              // Step 1: Speech-to-text. The on-device model finds the wake phrase and writes down very short Vietnamese
+              // commands; everything else goes to voice-backend (IPC -> main -> server), whose model is the better one.
+              defaultLatencyTracker.recordEvent('STT_START')
+              let recognizedText = ''
+              let detectedLang: string | undefined = 'vi'
+              let sttLatency = 0
+
+              if (local === undefined) local = await listenLocally(audio)
+              if (!isCurrent()) return
+              const heard = readHeardSpeech(audio, local)
+              if (heard.audio === null) {
+                // Only the wake phrase: the command comes next.
+                idleClock.current.restart(Date.now())
+                setVadState('listening')
+                return
+              }
+
+              const commandAudio = heard.audio
+              const words = await commandWords(heard, () =>
+                window.api.transcribeAudio({
+                  audioBase64: float32ToWavBase64(commandAudio, 16000),
+                  sampleRate: 16000,
+                  mimeType: 'audio/wav',
+                  language: getLang(),
+                  interactionId: defaultLatencyTracker.getMetrics()?.interactionId
                 })
+              )
+              if (!isCurrent()) return
+              recognizedText = words.text
+              // The on-device model writes Vietnamese only.
+              detectedLang = words.by === 'server' ? words.language : 'vi'
+              console.log(`[Voice Pipeline] STT result (${words.by}): "${recognizedText}"`)
 
+              const t_sttEnd = Date.now()
+              sttLatency = t_sttEnd - t_speechEnd
+
+              defaultLatencyTracker.recordEvent('STT_FIRST_RESULT', { text: recognizedText })
+              defaultLatencyTracker.recordEvent('STT_COMPLETE', {
+                text: recognizedText,
+                language: detectedLang
+              })
+
+              setTranscription(recognizedText)
+              setTranscriptionLatencyMs(sttLatency)
+              setTranscriptionLanguage(detectedLang)
+
+              // Step 2: Empty / Whitespace-only check (Section 8)
+              if (!recognizedText || recognizedText.length === 0) {
                 console.log(
-                  `[Voice Pipeline] STT: ${sttLatency}ms | Agent: ${agentLatency}ms | Total: ${totalLatency}ms`
+                  '[Voice Pipeline] Empty transcription received. Skipping Agent execution.'
                 )
+                defaultLatencyTracker.recordError('STT', 'Empty transcription received')
+                setError(text().voice.nothingHeard)
+                setVadState('listening')
+                return
+              }
 
-                if (execResult) {
-                  setAgentResult(execResult)
+              // Step 3: Send to Existing Agent Orchestrator (Milestone 2.4)
+              if (onVoiceCommand) {
+                setVadState('processing')
+                const t_agentStart = Date.now()
+                defaultLatencyTracker.recordEvent('AGENT_START', { command: recognizedText })
 
-                  defaultLatencyTracker.recordEvent('RESPONSE_FORMAT_START')
-                  const ttsText = spokenReply(execResult)
-                  defaultLatencyTracker.recordEvent('RESPONSE_FORMAT_COMPLETE')
-
-                  // Milestone 4.2: Trigger Incremental Response + Sentence Streaming TTS
-                  let ttsLatency = 0
-                  if (ttsText) {
-                    setVadState('speaking-assistant')
-                    const t_ttsStart = Date.now()
-                    try {
-                      const stream = createMockResponseStream(ttsText, { chunkDelayMs: 30 })
-
-                      await defaultTtsService.speakStream(stream, {
-                        interactionId: defaultLatencyTracker.getMetrics()?.interactionId
-                      })
-                      ttsLatency = Date.now() - t_ttsStart
-                      console.log(
-                        `[Voice Pipeline] Incremental streaming TTS completed in ${ttsLatency}ms`
-                      )
-                    } catch (ttsErr) {
-                      console.warn('[Voice Pipeline] Streaming TTS playback error:', ttsErr)
-                    }
-                  }
-
-                  const metrics = defaultLatencyTracker.getMetrics()
+                try {
+                  const execResult = await onVoiceCommand(recognizedText)
                   if (!isCurrent()) return
-                  setLatencyMetrics(metrics)
+                  const t_agentEnd = Date.now()
+                  const agentLatency = t_agentEnd - t_agentStart
+                  const totalLatency = t_agentEnd - t_speechEnd
 
-                  const totalWithTts = totalLatency + ttsLatency
-                  setPipelineLatency({
-                    sttMs: sttLatency,
-                    agentMs: agentLatency,
-                    ttsMs: ttsLatency,
-                    totalMs: totalWithTts,
-                    ttfaMs: metrics?.timeToFirstAudioMs,
-                    ttfsMs: metrics?.timeToFirstSentenceMs,
-                    interactionId: metrics?.interactionId
+                  defaultLatencyTracker.recordEvent('AGENT_COMPLETE', {
+                    intent: execResult?.intent,
+                    success: execResult?.success
                   })
 
-                  if (execResult.success) {
-                    setVadState('success')
+                  console.log(
+                    `[Voice Pipeline] STT: ${sttLatency}ms | Agent: ${agentLatency}ms | Total: ${totalLatency}ms`
+                  )
+
+                  if (execResult) {
+                    const understood =
+                      execResult.intent !== 'UNKNOWN' && execResult.intent !== 'ERROR'
+                    if (understood) idleClock.current.restart(Date.now())
+                    setAgentResult(execResult)
+
+                    defaultLatencyTracker.recordEvent('RESPONSE_FORMAT_START')
+                    const ttsText =
+                      deviceSettings().speak === 'never' ? '' : spokenReply(execResult)
+                    defaultLatencyTracker.recordEvent('RESPONSE_FORMAT_COMPLETE')
+
+                    // Milestone 4.2: Trigger Incremental Response + Sentence Streaming TTS
+                    let ttsLatency = 0
+                    if (ttsText) {
+                      setVadState('speaking-assistant')
+                      const t_ttsStart = Date.now()
+                      try {
+                        const stream = createMockResponseStream(ttsText, { chunkDelayMs: 30 })
+
+                        await defaultTtsService.speakStream(stream, {
+                          interactionId: defaultLatencyTracker.getMetrics()?.interactionId
+                        })
+                        ttsLatency = Date.now() - t_ttsStart
+                        console.log(
+                          `[Voice Pipeline] Incremental streaming TTS completed in ${ttsLatency}ms`
+                        )
+                      } catch (ttsErr) {
+                        console.warn('[Voice Pipeline] Streaming TTS playback error:', ttsErr)
+                      }
+                    }
+
+                    const metrics = defaultLatencyTracker.getMetrics()
+                    if (!isCurrent()) return
+                    setLatencyMetrics(metrics)
+
+                    const totalWithTts = totalLatency + ttsLatency
+                    setPipelineLatency({
+                      sttMs: sttLatency,
+                      agentMs: agentLatency,
+                      ttsMs: ttsLatency,
+                      totalMs: totalWithTts,
+                      ttfaMs: metrics?.timeToFirstAudioMs,
+                      ttfsMs: metrics?.timeToFirstSentenceMs,
+                      interactionId: metrics?.interactionId
+                    })
+
+                    // Not understood, or a question back: an answer like any other, not a fault.
+                    if (execResult.intent !== 'ERROR') {
+                      setVadState('success')
+                    } else {
+                      setVadState('error')
+                      setError(execResult.message || text().voice.requestFailed)
+                    }
                   } else {
-                    setVadState('error')
-                    setError(execResult.message || 'Không thể xử lý yêu cầu.')
+                    setVadState('success')
                   }
-                } else {
-                  setVadState('success')
+                } catch (agentErr) {
+                  if (!isCurrent()) return
+                  const agentErrMsg = parseIpcError(agentErr).message || text().voice.requestFailed
+                  console.error('[Voice Pipeline] Agent execution error:', agentErrMsg)
+                  defaultLatencyTracker.recordError('AGENT', agentErrMsg)
+                  setError(agentErrMsg)
+                  setVadState('error')
                 }
-              } catch (agentErr) {
-                if (!isCurrent()) return
-                const agentErrMsg =
-                  parseIpcError(agentErr).message || 'Lỗi xử lý yêu cầu qua Agent/Calendar.'
-                console.error('[Voice Pipeline] Agent execution error:', agentErrMsg)
-                defaultLatencyTracker.recordError('AGENT', agentErrMsg)
-                setError(agentErrMsg)
-                setVadState('error')
+              } else {
+                // Standalone mode without agent callback
+                setVadState('success')
               }
-            } else {
-              // Standalone mode without agent callback
-              setVadState('success')
+            } catch (sttErr: unknown) {
+              if (!isCurrent()) return
+              const errMsg = parseIpcError(sttErr).message || text().voice.recognitionFailed
+              console.error('[Voice Pipeline] STT error:', errMsg)
+              defaultLatencyTracker.recordError('STT', errMsg)
+              setError(errMsg)
+              setVadState('error')
+            } finally {
+              if (isCurrent()) isProcessingRef.current = false
             }
-          } catch (sttErr: unknown) {
+
+            // Gracefully return to listening indicator after 3 seconds
             if (!isCurrent()) return
-            const errMsg = parseIpcError(sttErr).message || 'Không thể nhận diện giọng nói.'
-            console.error('[Voice Pipeline] STT error:', errMsg)
-            defaultLatencyTracker.recordError('STT', errMsg)
-            setError(errMsg)
-            setVadState('error')
-          } finally {
-            if (isCurrent()) isProcessingRef.current = false
+            speechEndTimeoutRef.current = window.setTimeout(() => {
+              setVadState((current) =>
+                current === 'speech-ended' ||
+                current === 'success' ||
+                current === 'speaking-assistant' ||
+                current === 'error'
+                  ? 'listening'
+                  : current
+              )
+              setError(null)
+            }, 3000)
+          },
+          onVADMisfire: () => {
+            if (!isCurrent()) return
+            inSpeechRef.current = false
+            if (modeRef.current === 'asleep') return
+            console.log('[VAD] Speech misfire ignored (< minSpeechMs)')
+            setIsSpeechDetected(false)
+            setVadState('listening')
           }
-
-          // Gracefully return to listening indicator after 3 seconds
-          speechEndTimeoutRef.current = window.setTimeout(() => {
-            setVadState((current) =>
-              current === 'speech-ended' ||
-              current === 'success' ||
-              current === 'speaking-assistant' ||
-              current === 'error'
-                ? 'listening'
-                : current
-            )
-            setError(null)
-          }, 3000)
-        },
-        onVADMisfire: () => {
-          if (!isCurrent()) return
-          console.log('[VAD] Speech misfire ignored (< minSpeechMs)')
-          setIsSpeechDetected(false)
-          setVadState('listening')
         }
-      }
 
-      // 3. Initialize Silero VAD with fallback for audio processor type
-      let vadInstance: MicVAD
-      try {
-        vadInstance = await MicVAD.new({
-          ...vadOptions,
-          processorType: 'auto'
-        })
-      } catch (workletError) {
+        // 3. Initialize Silero VAD with fallback for audio processor type
+        let vadInstance: MicVAD
+        try {
+          vadInstance = await MicVAD.new({
+            ...vadOptions,
+            processorType: 'auto'
+          })
+        } catch (workletError) {
+          if (!isCurrent()) return
+          console.warn(
+            '[VAD] AudioWorklet init failed, falling back to ScriptProcessor:',
+            workletError
+          )
+          vadInstance = await MicVAD.new({
+            ...vadOptions,
+            processorType: 'ScriptProcessor'
+          })
+        }
+
+        if (!isCurrent()) {
+          await vadInstance.destroy()
+          return
+        }
+        vadRef.current = vadInstance
+        idleClock.current.restart(Date.now())
+        setVadState(mode === 'asleep' ? 'asleep' : 'listening')
+      } catch (err: unknown) {
         if (!isCurrent()) return
-        console.warn(
-          '[VAD] AudioWorklet init failed, falling back to ScriptProcessor:',
-          workletError
-        )
-        vadInstance = await MicVAD.new({
-          ...vadOptions,
-          processorType: 'ScriptProcessor'
-        })
-      }
+        await destroyVad()
+        mic.stop()
+        setVadState('error')
 
-      if (!isCurrent()) {
-        await vadInstance.destroy()
-        return
+        setError(text().voice.startFailed)
+        console.error('[VAD] Initialization error:', err)
       }
-      vadRef.current = vadInstance
-      setVadState('listening')
-    } catch (err: unknown) {
-      if (!isCurrent()) return
-      await destroyVad()
-      mic.stop()
-      setVadState('error')
-
-      const rawMsg = (err as Error)?.message || 'Lỗi khởi tạo Voice Activity Detection (VAD).'
-      const userMsg =
-        rawMsg.includes('fetch') || rawMsg.includes('WASM') || rawMsg.includes('initWasm')
-          ? 'Không thể nạp mô hình VAD WebAssembly. Vui lòng kiểm tra tài nguyên VAD cục bộ.'
-          : rawMsg
-      setError(userMsg)
-      console.error('[VAD] Initialization error:', err)
-    }
-  }, [vadState, destroyVad, mic, onVoiceCommand])
+    },
+    [vadState, destroyVad, mic, onVoiceCommand, wakeUp]
+  )
 
   // Cleanup immediately on unmount
   useEffect(() => {

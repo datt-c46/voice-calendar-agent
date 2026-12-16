@@ -136,7 +136,7 @@ class SimulatedVoiceActivityController {
       getStream: async () => this.stream!,
       positiveSpeechThreshold: 0.5,
       negativeSpeechThreshold: 0.35,
-      redemptionMs: 400,
+      redemptionMs: 800,
       minSpeechMs: 250,
       onSpeechStart: () => {
         this.speechStartTimestamp = Date.now()

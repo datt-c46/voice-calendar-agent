@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { text } from '../../../shared/i18n'
+import { openMicrophone } from '../utils/audioInput'
 
 export type MicrophoneStatus = 'idle' | 'requesting' | 'listening' | 'stopped' | 'error'
 
@@ -120,18 +122,10 @@ export function useMicrophone(): UseMicrophoneReturn {
     try {
       // 1. Request microphone permission and acquire stream
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        throw new Error(
-          'Trình duyệt hoặc môi trường không hỗ trợ navigator.mediaDevices.getUserMedia.'
-        )
+        throw new Error(text().mic.unsupported)
       }
 
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true
-        }
-      })
+      const stream = await openMicrophone()
 
       if (captureVersion.current !== version) {
         stream.getTracks().forEach((track) => track.stop())
@@ -145,7 +139,7 @@ export function useMicrophone(): UseMicrophoneReturn {
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
 
       if (!AudioCtxConstructor) {
-        throw new Error('Web Audio API (AudioContext) không được hỗ trợ trong môi trường này.')
+        throw new Error(text().mic.unsupported)
       }
 
       const audioCtx = new AudioCtxConstructor()
@@ -199,15 +193,13 @@ export function useMicrophone(): UseMicrophoneReturn {
 
       const errorObj = err as { name?: string; message?: string }
       if (errorObj?.name === 'NotAllowedError' || errorObj?.name === 'PermissionDeniedError') {
-        setError(
-          'Chưa có quyền dùng micro. Hãy cho phép ứng dụng dùng micro trong cài đặt thiết bị.'
-        )
+        setError(text().mic.denied)
       } else if (errorObj?.name === 'NotFoundError' || errorObj?.name === 'DevicesNotFoundError') {
-        setError('Không tìm thấy micro. Hãy kết nối micro rồi thử lại.')
+        setError(text().mic.missing)
       } else if (errorObj?.name === 'NotReadableError' || errorObj?.name === 'TrackStartError') {
-        setError('Ứng dụng khác đang dùng micro.')
+        setError(text().mic.busy)
       } else {
-        setError(errorObj?.message || 'Không thể khởi động microphone.')
+        setError(errorObj?.message || text().mic.failed)
       }
 
       return null
