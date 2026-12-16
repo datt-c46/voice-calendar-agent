@@ -21,6 +21,7 @@
     "build:mac": "electron-vite build && electron-builder --mac",
     "build:linux": "electron-vite build && electron-builder --linux",
     "stt:model": "node scripts/download-stt-model.mjs",
+    "demo:check": "tsx test/demo/check.ts",
     "test:e2e": "tsx --test --test-concurrency=1 \"test/e2e/*.e2e.ts\"",
     "ui:shots": "tsx test/e2e/screenshots.ts"
   },

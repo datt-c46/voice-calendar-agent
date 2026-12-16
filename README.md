@@ -8,7 +8,7 @@ App là client mỏng của [`voice-backend`](../voice-backend): đăng nhập G
 
 1. Chạy backend (xem `../voice-backend/README.md`), mặc định ở `http://localhost:4000`.
 2. Tạo `.env` từ `.env.example` nếu backend ở địa chỉ khác (`VOICE_BACKEND_URL`). App chỉ đọc các khóa `VOICE_BACKEND_*`, nên có thể xóa `GOOGLE_CLIENT_SECRET` / `GEMINI_API_KEY` cũ khỏi `.env` (và nên thu hồi chúng trên Google Cloud).
-3. `pnpm dev` → bấm **Đăng nhập bằng Google** (mở trình duyệt, loopback + PKCE). Với server dev có `AUTH_DEV_LOGIN_ENABLED=true`, đặt `VOICE_BACKEND_DEV_EMAIL` để có nút **Đăng nhập dev** (dùng lịch local trên server).
+3. `pnpm dev` → bấm **Đăng nhập bằng Google** (mở trình duyệt, loopback + PKCE). Với server dev có `AUTH_DEV_LOGIN_ENABLED=true`, đặt `VOICE_BACKEND_DEV_EMAIL` để có nút **Đăng nhập thử** (dùng lịch local trên server).
 
 Xóa/sửa lịch cần xác nhận: bấm **Xác nhận/Hủy** hoặc nói "có"/"không". Khi tạo lịch mà chưa nói giờ, trợ lý hỏi "lúc nào?" kèm các giờ còn trống để bấm chọn (hoặc ô **Giờ khác** để chọn ngày giờ bất kỳ, hoặc nói "3 giờ chiều mai"); "ok đặt đi" sau khi trợ lý đề nghị đặt lịch cũng dẫn tới câu hỏi này.
 
@@ -17,6 +17,8 @@ Lịch có thông báo riêng (đặt trong bảng chi tiết, hoặc nói "nh�
 Có model ngôn ngữ (LLM trực tuyến hoặc SLM trên máy, xem **AI** bên dưới) thì hỏi gì cũng được, không chỉ chuyện lịch: giải thích, viết, dịch, tính toán, viết mã, lên kế hoạch nhiều buổi rồi đặt luôn vào lịch. Câu trả lời dài và từng đoạn mã có nút **Sao chép**. Trong ô nhập, `Enter` để gửi, `Shift + Enter` để xuống dòng; mỗi tin nhắn tối đa 8000 ký tự.
 
 Nút ở đầu ô nhập bật và tắt việc nghe lệnh. Chưa nghe thì nút là hình micro (có nền màu khi đang chờ câu gọi), đang nghe thì là bốn chấm ngang. Có tiếng nói thì bốn chấm vươn lên thành sóng: cao thấp theo giọng của bạn, nhịp đều khi trợ lý đọc câu trả lời; không ai nói thì nằm yên, dù xung quanh ồn. Máy đặt "giảm chuyển động" thì các chấm chỉ sáng lên.
+
+Kịch bản để trình bày (nói gì, trợ lý trả lời sao, lịch đổi thế nào): [docs/demo-scenarios.md](docs/demo-scenarios.md).
 
 ### Cuộc trò chuyện
 
@@ -56,6 +58,7 @@ Ngôn ngữ, giọng đọc và tab **Lịch** lưu theo tài khoản trên serv
 ```bash
 pnpm test        # unit: client backend (fake server), handler IPC, đăng nhập PKCE, TTS/streaming, tiện ích
 pnpm test:e2e    # end-to-end với voice-backend THẬT (~3 phút)
+pnpm demo:check  # các câu trong docs/demo-scenarios.md với một voice-backend đang chạy (--voice: như khi nói)
 ```
 
 `pnpm test:e2e` tự làm hết:
