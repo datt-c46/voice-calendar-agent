@@ -1,0 +1,36 @@
+/* The values an "into what?" question offers: short buttons side by side. */
+.choice-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.choice-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 5px 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  transition:
+    background-color var(--ease),
+    border-color var(--ease);
+}
+.choice-value:hover:not(:disabled) {
+  border-color: var(--event, var(--primary));
+  background: color-mix(in srgb, var(--event, var(--primary)) 12%, var(--surface));
+}
+.choice-value:disabled {
+  opacity: 0.55;
+}
+.choice-swatch {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--event);
+}

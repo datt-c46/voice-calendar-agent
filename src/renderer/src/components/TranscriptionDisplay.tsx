@@ -2,6 +2,8 @@ import React, { useState } from 'react'
 import { AgentExecutionResult, PipelineLatency } from '../hooks/useVoiceActivity'
 import type { TTSQueueProgress } from '../services/tts/types'
 import { intentLabel } from '../utils/intentLabel'
+import type { Messages } from '../../../shared/i18n'
+import { useText } from '../hooks/useText'
 
 interface TranscriptionDisplayProps {
   transcription: string | null
@@ -19,17 +21,24 @@ interface TranscriptionDisplayProps {
   onClear: () => void
 }
 
-function latencyText(pipelineLatency: PipelineLatency | null, latencyMs: number | null): string {
-  if (!pipelineLatency) return latencyMs !== null ? `Nhận dạng ${latencyMs} ms` : ''
-  const parts = [`Nhận dạng ${pipelineLatency.sttMs} ms`, `Trợ lý ${pipelineLatency.agentMs} ms`]
+function latencyText(
+  steps: Messages['voice']['steps'],
+  pipelineLatency: PipelineLatency | null,
+  latencyMs: number | null
+): string {
+  if (!pipelineLatency) return latencyMs !== null ? `${steps.stt} ${latencyMs} ms` : ''
+  const parts = [
+    `${steps.stt} ${pipelineLatency.sttMs} ms`,
+    `${steps.agent} ${pipelineLatency.agentMs} ms`
+  ]
   if (pipelineLatency.ttfsMs !== undefined && pipelineLatency.ttfsMs > 0) {
-    parts.push(`Câu đầu ${pipelineLatency.ttfsMs} ms`)
+    parts.push(`${steps.firstSentence} ${pipelineLatency.ttfsMs} ms`)
   }
   if (pipelineLatency.ttfaMs !== undefined && pipelineLatency.ttfaMs > 0) {
-    parts.push(`Âm phản hồi ${pipelineLatency.ttfaMs} ms`)
+    parts.push(`${steps.firstAudio} ${pipelineLatency.ttfaMs} ms`)
   }
-  if (pipelineLatency.ttsMs !== undefined) parts.push(`Đọc ${pipelineLatency.ttsMs} ms`)
-  parts.push(`Tổng ${pipelineLatency.totalMs} ms`)
+  if (pipelineLatency.ttsMs !== undefined) parts.push(`${steps.tts} ${pipelineLatency.ttsMs} ms`)
+  parts.push(`${steps.total} ${pipelineLatency.totalMs} ms`)
   return parts.join(' · ')
 }
 
@@ -48,24 +57,25 @@ export const TranscriptionDisplay: React.FC<TranscriptionDisplayProps> = ({
   onSpeakAgain,
   onClear
 }) => {
+  const { voice: t, chat } = useText()
   const [showDetails, setShowDetails] = useState(false)
 
   if (!isTranscribing && !isProcessing && !transcription) {
     return null
   }
 
-  const latency = latencyText(pipelineLatency, latencyMs)
+  const latency = latencyText(t.steps, pipelineLatency, latencyMs)
   const hasDetails = !!latency || !!agentResult?.message
   const settled = !!transcription && !isTranscribing && !isProcessing
 
   return (
     <div className="transcription-card">
-      {isTranscribing && <div className="transcription-progress">Đang nhận dạng giọng nói…</div>}
-      {isProcessing && <div className="transcription-progress">Đang xử lý lệnh…</div>}
+      {isTranscribing && <div className="transcription-progress">{t.recognizing}</div>}
+      {isProcessing && <div className="transcription-progress">{t.executing}</div>}
 
       {transcription && (
         <div className="transcription-row">
-          <span className="transcription-label">Bạn nói</span>
+          <span className="transcription-label">{chat.you}</span>
           <q className="transcription-quote" title={transcription}>
             {transcription}
           </q>
@@ -79,16 +89,16 @@ export const TranscriptionDisplay: React.FC<TranscriptionDisplayProps> = ({
                   onClick={() => setShowDetails((v) => !v)}
                   aria-expanded={showDetails}
                 >
-                  {showDetails ? 'Ẩn chi tiết' : 'Chi tiết'}
+                  {showDetails ? t.hideDetails : t.details}
                 </button>
               )}
               <button
                 type="button"
                 className="link-btn transcription-clear-btn"
                 onClick={onClear}
-                title="Xóa nội dung lệnh giọng nói"
+                title={t.clearHint}
               >
-                Xóa
+                {t.clear}
               </button>
             </span>
           )}
@@ -97,15 +107,15 @@ export const TranscriptionDisplay: React.FC<TranscriptionDisplayProps> = ({
 
       {agentResult && (
         <div className="transcription-row">
-          <span className="transcription-label">Trợ lý</span>
+          <span className="transcription-label">{chat.assistant}</span>
           {agentResult.intent && (
             <span className="transcription-intent">{intentLabel(agentResult.intent)}</span>
           )}
           {isAssistantSpeaking && (
             <span className="transcription-speaking">
               {ttsProgress && ttsProgress.totalSentences > 1
-                ? `Đang đọc ${ttsProgress.currentIndex + 1}/${ttsProgress.totalSentences}`
-                : 'Đang đọc'}
+                ? `${t.reading} ${ttsProgress.currentIndex + 1}/${ttsProgress.totalSentences}`
+                : t.reading}
             </span>
           )}
           <span className="transcription-tools">
@@ -114,18 +124,18 @@ export const TranscriptionDisplay: React.FC<TranscriptionDisplayProps> = ({
                 type="button"
                 className="btn btn-sm tts-btn tts-btn-stop"
                 onClick={onStopSpeaking}
-                title="Dừng đọc phản hồi"
+                title={t.stopReadingHint}
               >
-                Dừng đọc
+                {t.stopReading}
               </button>
             ) : (
               <button
                 type="button"
                 className="btn btn-sm tts-btn tts-btn-replay"
                 onClick={onSpeakAgain}
-                title="Nghe lại phản hồi"
+                title={t.replayHint}
               >
-                Nghe lại
+                {t.replay}
               </button>
             )}
           </span>
@@ -139,7 +149,7 @@ export const TranscriptionDisplay: React.FC<TranscriptionDisplayProps> = ({
       {showDetails && hasDetails && (
         <div className="transcription-details">
           {latency && (
-            <div className="transcription-latency" title="Độ trễ từng bước của pipeline">
+            <div className="transcription-latency" title={t.latency}>
               {latency}
             </div>
           )}

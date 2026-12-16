@@ -1,6 +1,8 @@
-import React from 'react'
+import React, { type ReactNode } from 'react'
 import type { AuthStatusDTO, CalendarStatusDTO } from '../../../shared/ipc'
-import type { WorkspacePanel } from './WorkspaceDialog'
+import { describeError } from '../../../shared/errors'
+import { useText } from '../hooks/useText'
+import { SidebarIcon } from './icons'
 
 export interface HeaderProps {
   /** null while the first status is loading. */
@@ -14,7 +16,12 @@ export interface HeaderProps {
   onDisconnectGoogle: () => void
   theme: 'light' | 'dark'
   onToggleTheme: () => void
-  onOpenPanel: (panel: WorkspacePanel) => void
+  /** The list of conversations is on screen. */
+  sidebarOpen: boolean
+  onToggleSidebar: () => void
+  onOpenSettings: () => void
+  /** Which language model answers. */
+  model?: ReactNode
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -28,89 +35,104 @@ export const Header: React.FC<HeaderProps> = ({
   onDisconnectGoogle,
   theme,
   onToggleTheme,
-  onOpenPanel
+  sidebarOpen,
+  onToggleSidebar,
+  onOpenSettings,
+  model
 }) => {
+  const t = useText()
   const signedIn = auth?.isAuthenticated === true
   const unreachable = auth?.error === 'BACKEND_UNREACHABLE'
   const mode = calendar?.mode ?? auth?.calendarProvider ?? null
   const googleAvailable = auth?.isConfigured !== false
   // One always-present live region, so screen readers announce connection / sign-in changes.
   const announcement = unreachable
-    ? 'Không kết nối được máy chủ'
+    ? t.header.unreachable
     : signingIn
-      ? 'Đang đăng nhập trên trình duyệt'
+      ? t.header.signingIn
       : auth === null
-        ? 'Đang kết nối máy chủ'
+        ? t.header.connecting
         : ''
 
   return (
     <header className="app-header">
-      {/* The URL line is hidden on narrow windows; the tooltip keeps it reachable. */}
-      <div className="brand" title={auth?.backendUrl ? `Máy chủ: ${auth.backendUrl}` : undefined}>
-        <h1 className="brand-title">Trợ lý Lịch nói</h1>
-        <div className="brand-subtitle">
-          {new Intl.DateTimeFormat('vi-VN', {
-            dateStyle: 'full',
-            timeZone: calendar?.timeZone
-          }).format(new Date())}
+      <div className="header-start">
+        {signedIn && (
+          <button
+            className="nav-action sidebar-toggle"
+            type="button"
+            aria-label={t.header.conversations}
+            title={t.header.conversations}
+            aria-expanded={sidebarOpen}
+            onClick={onToggleSidebar}
+          >
+            <SidebarIcon size={20} />
+          </button>
+        )}
+        {/* The URL line is hidden on narrow windows; the tooltip keeps it reachable. */}
+        <div
+          className="brand"
+          title={auth?.backendUrl ? t.header.server(auth.backendUrl) : undefined}
+        >
+          <h1 className="brand-title">{t.app.name}</h1>
+          <div className="brand-subtitle">
+            {new Intl.DateTimeFormat(t.locale, {
+              dateStyle: 'full',
+              timeZone: calendar?.timeZone
+            }).format(new Date())}
+          </div>
         </div>
       </div>
 
-      <nav className="workspace-nav" aria-label="Công cụ">
+      <nav className="workspace-nav" aria-label={t.header.tools}>
+        {model}
         {signedIn && (
-          <>
-            <button
-              type="button"
-              className="nav-action"
-              aria-haspopup="dialog"
-              onClick={() => onOpenPanel('history')}
-            >
-              Lịch sử
-            </button>
-            <button
-              type="button"
-              className="nav-action"
-              aria-haspopup="dialog"
-              onClick={() => onOpenPanel('settings')}
-            >
-              Cài đặt
-            </button>
-          </>
+          <button
+            type="button"
+            className="nav-action"
+            aria-haspopup="dialog"
+            onClick={onOpenSettings}
+          >
+            {t.header.settings}
+          </button>
         )}
         <button
           className="theme-toggle"
           onClick={onToggleTheme}
           type="button"
-          aria-label={theme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
-          title={theme === 'dark' ? 'Giao diện sáng' : 'Giao diện tối'}
+          aria-label={theme === 'dark' ? t.header.toLight : t.header.toDark}
+          title={theme === 'dark' ? t.header.lightTheme : t.header.darkTheme}
         >
           <span className="theme-toggle-icon" aria-hidden="true">
             {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
           </span>
-          <span>{theme === 'dark' ? 'Sáng' : 'Tối'}</span>
+          <span>{theme === 'dark' ? t.header.light : t.header.dark}</span>
         </button>
       </nav>
       <div className="header-status">
         {auth === null && (
           <span className="status-item is-pending">
             <span className="status-dot" aria-hidden="true"></span>
-            Đang kết nối máy chủ…
+            {t.header.connecting}…
           </span>
         )}
 
         {unreachable && (
-          <span className="status-item is-error" title={auth?.errorMessage}>
+          <span
+            className="status-item is-error"
+            title={describeError(auth?.error, auth?.errorMessage)}
+          >
             <span className="status-dot" aria-hidden="true"></span>
-            Không kết nối được máy chủ
+            {t.header.unreachable}
           </span>
         )}
 
         {signingIn && (
           <span className="status-item is-pending">
             <span className="status-dot" aria-hidden="true"></span>
-            <span className="status-text">Đang đăng nhập trên trình duyệt…</span>
+            <span className="status-text">{t.header.signingIn}…</span>
             <button className="link-btn" onClick={onCancelSignIn} type="button">
-              Hủy
+              {t.header.cancel}
             </button>
           </span>
         )}
@@ -121,18 +143,18 @@ export const Header: React.FC<HeaderProps> = ({
               className="btn btn-primary btn-sm"
               onClick={onSignInGoogle}
               type="button"
-              title="Mở trình duyệt để đăng nhập bằng Google"
+              title={t.header.signInGoogleHint}
             >
-              Đăng nhập bằng Google
+              {t.header.signInGoogle}
             </button>
             {auth.devLoginAvailable && (
               <button
                 className="link-btn"
                 onClick={onSignInDev}
                 type="button"
-                title="Dùng tài khoản thử nghiệm đã cấu hình"
+                title={t.header.signInDevHint}
               >
-                Đăng nhập thử
+                {t.header.signInDev}
               </button>
             )}
           </span>
@@ -142,15 +164,15 @@ export const Header: React.FC<HeaderProps> = ({
           <span className="status-item account is-ok">
             <span className="status-dot" aria-hidden="true"></span>
             <span className="user-email" title={auth.userEmail ?? undefined}>
-              {auth.userEmail ?? 'Đã đăng nhập'}
+              {auth.userEmail ?? t.header.signedIn}
             </span>
             <button
               className="link-btn"
               onClick={onSignOut}
-              title="Đăng xuất khỏi tài khoản"
+              title={t.header.signOutHint}
               type="button"
             >
-              Đăng xuất
+              {t.header.signOut}
             </button>
           </span>
         )}
@@ -158,43 +180,43 @@ export const Header: React.FC<HeaderProps> = ({
         {signedIn && mode && (
           <span className={`status-item calendar${calendar?.reauthRequired ? ' is-warn' : ''}`}>
             <span className="status-label">
-              {mode === 'google' ? 'Lịch Google' : 'Lịch nội bộ'}
+              {mode === 'google' ? t.header.googleCalendar : t.header.localCalendar}
             </span>
             {calendar?.reauthRequired && (
               <button
                 className="link-btn"
                 onClick={onSignInGoogle}
-                title="Quyền Google đã mất, đăng nhập lại"
+                title={t.header.reconnectGoogleHint}
                 type="button"
               >
-                Kết nối lại Google
+                {t.header.reconnectGoogle}
               </button>
             )}
             {mode === 'google' && !calendar?.reauthRequired && (
               <button
                 className="link-btn"
                 onClick={onDisconnectGoogle}
-                title="Thu hồi quyền Google, chuyển sang lịch nội bộ"
+                title={t.header.disconnectGoogleHint}
                 type="button"
               >
-                Ngắt Google
+                {t.header.disconnectGoogle}
               </button>
             )}
             {mode === 'local' && googleAvailable && !signingIn && (
               <button
                 className="link-btn"
                 onClick={onSignInGoogle}
-                title="Đăng nhập bằng Google để dùng Google Calendar"
+                title={t.header.connectGoogleHint}
                 type="button"
               >
-                Kết nối Google
+                {t.header.connectGoogle}
               </button>
             )}
           </span>
         )}
 
         {calendar?.timeZone && (
-          <span className="status-item timezone" title="Múi giờ của lịch">
+          <span className="status-item timezone" title={t.header.timeZone}>
             {calendar.timeZone}
           </span>
         )}

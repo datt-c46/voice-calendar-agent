@@ -1,13 +1,9 @@
 import type { WheelEvent } from 'react'
-
-const SUGGESTIONS = [
-  'Ngày mai tôi có lịch gì?',
-  'Đặt lịch họp nhóm lúc 9 giờ sáng mai',
-  'Chiều thứ sáu tôi rảnh lúc nào?',
-  'Dời cuộc họp nhóm sáng mai sang 10 giờ'
-]
+import { useText } from '../hooks/useText'
 
 interface CommandSuggestionsProps {
+  /** A language model answers: it can be asked anything. */
+  llm: boolean
   onSelectSuggestion: (text: string) => void
   disabled?: boolean
 }
@@ -24,20 +20,22 @@ function scrollSamples(event: WheelEvent<HTMLDivElement>): void {
 }
 
 export function CommandSuggestions({
+  llm,
   onSelectSuggestion,
   disabled
 }: CommandSuggestionsProps): React.JSX.Element {
+  const { samples: t } = useText()
   return (
-    <section className="suggestions-container" aria-label="Câu lệnh mẫu">
-      <h2 className="panel-title">Câu lệnh mẫu</h2>
+    <section className="suggestions-container" aria-label={t.title}>
+      <h2 className="panel-title">{t.title}</h2>
       <div className="suggestion-list" onWheel={scrollSamples}>
-        {SUGGESTIONS.map((text) => (
+        {(llm ? t.llmItems : t.items).map((text) => (
           <button
             key={text}
             className="suggestion-chip"
             disabled={disabled}
             onClick={() => onSelectSuggestion(text)}
-            title={`Điền câu lệnh: ${text}`}
+            title={t.fill(text)}
             type="button"
           >
             {text}

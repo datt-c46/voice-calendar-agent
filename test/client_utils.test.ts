@@ -12,8 +12,22 @@ import {
   lastAllDayDate
 } from '../src/renderer/src/utils/eventFormat'
 import { intentLabel } from '../src/renderer/src/utils/intentLabel'
-import { choiceIdsOf, choiceText, questionText } from '../src/renderer/src/utils/choices'
+import {
+  asksTime,
+  asksValue,
+  choiceIdsOf,
+  choiceText,
+  pickedTimeText,
+  pickerMin,
+  questionText
+} from '../src/renderer/src/utils/choices'
+import { timeZoneGroups } from '../src/renderer/src/utils/timeZones'
 import { vadAssetBaseUrl } from '../src/renderer/src/utils/vadAssets'
+import type { AgentChoiceDTO } from '../src/shared/backend'
+import type { Messages } from '../src/shared/i18n'
+import { en } from '../src/shared/i18n/en'
+import { vi } from '../src/shared/i18n/vi'
+import { zh } from '../src/shared/i18n/zh'
 
 describe('resolveBackendConfig', () => {
   it('defaults to localhost:4000', () => {
@@ -266,5 +280,116 @@ describe('question answer buttons', () => {
     assert.equal(choiceIdsOf([two!]), '0123456789ab-2')
     assert.deepEqual(choiceIdsOf([one!, two!]), ['0123456789ab-1', '0123456789ab-2'])
     assert.equal(choiceIdsOf([one!, cancel!]), '0123456789ab-cancel')
+  })
+
+  it('knows a "when?" question by its buttons, and sends the label of the start picked', () => {
+    const when: AgentChoiceDTO[] = [
+      {
+        id: 'abcdef012345-1',
+        kind: 'time',
+        label: 'Hôm nay 16:00',
+        start: '2026-12-16T16:00:00+07:00'
+      },
+      {
+        id: 'abcdef012345-2',
+        kind: 'time',
+        label: 'Ngày mai 09:00',
+        start: '2026-12-17T09:00:00+07:00'
+      },
+      { id: 'abcdef012345-cancel', kind: 'cancel', label: 'Hủy' }
+    ]
+    assert.equal(asksTime(when), true)
+    // Late in the day nothing is left to offer: the picker is still shown.
+    assert.equal(asksTime(when.slice(2)), true)
+    assert.equal(asksTime(choices), false)
+    assert.equal(choiceText(when, [when[1]!]), 'Ngày mai 09:00')
+    assert.equal(choiceIdsOf([when[1]!]), 'abcdef012345-2')
+    assert.equal(choiceText(when, [when[2]!]), 'Hủy')
+    const message =
+      'Bạn muốn đặt lịch "Gọi Alice" vào lúc nào?\n1. Hôm nay 16:00\n2. Ngày mai 09:00\n' +
+      'Bạn bấm chọn, hoặc nói giờ khác, ví dụ "3 giờ chiều mai".'
+    assert.deepEqual(questionText(message), {
+      question: 'Bạn muốn đặt lịch "Gọi Alice" vào lúc nào?',
+      hint: 'Bạn bấm chọn, hoặc nói giờ khác, ví dụ "3 giờ chiều mai".'
+    })
+  })
+
+  it('knows an "into what?" question by its values, and sends the label of the one picked', () => {
+    const color: AgentChoiceDTO[] = [
+      { id: 'abcdef012345-1', kind: 'value', label: 'Đỏ', color: 'tomato' },
+      { id: 'abcdef012345-2', kind: 'value', label: 'Tím', color: 'grape' },
+      { id: 'abcdef012345-cancel', kind: 'cancel', label: 'Hủy' }
+    ]
+    assert.equal(asksValue(color), true)
+    // A colour or a notification is no time: no date picker.
+    assert.equal(asksTime(color), false)
+    assert.equal(asksValue(choices), false)
+    assert.equal(asksValue([{ id: 'abcdef012345-cancel', kind: 'cancel', label: 'Hủy' }]), false)
+    assert.equal(choiceText(color, [color[1]!]), 'Tím')
+    assert.equal(choiceIdsOf([color[1]!]), 'abcdef012345-2')
+    assert.equal(choiceText(color, [color[2]!]), 'Hủy')
+  })
+
+  it('sends a picked date and time in the form the server reads in every language', () => {
+    assert.equal(pickedTimeText('2026-12-17T15:30'), '17/12/2026 15:30')
+    assert.equal(pickedTimeText('2026-12-17T09:05:00'), '17/12/2026 09:05')
+    assert.equal(pickedTimeText(''), null)
+    assert.equal(pickedTimeText('2026-12-17'), null)
+    assert.equal(pickerMin(new Date(2026, 0, 5, 7, 3)), '2026-01-05T07:03')
+  })
+})
+
+describe('timeZoneGroups', () => {
+  const at = new Date('2026-12-15T00:00:00Z')
+  const options = (saved: string): { group: string; value: string; label: string }[] =>
+    timeZoneGroups(saved, vi.settings.calendar.timeZoneRegions, at).flatMap((group) =>
+      group.options.map((option) => ({ group: group.label, ...option }))
+    )
+
+  it('lists every zone of the runtime plus UTC, Asia first, without duplicates', () => {
+    const all = options('Asia/Bangkok')
+    const values = all.map((option) => option.value)
+    assert.equal(all[0].group, 'Châu Á')
+    assert.equal(new Set(values).size, values.length)
+    for (const name of [...Intl.supportedValuesOf('timeZone'), 'UTC']) {
+      assert.ok(values.includes(name), name)
+    }
+    assert.deepEqual(
+      all.find((option) => option.value === 'Asia/Bangkok'),
+      { group: 'Châu Á', value: 'Asia/Bangkok', label: 'Bangkok (GMT+07:00)' }
+    )
+    assert.equal(
+      all.find((option) => option.value === 'America/New_York')?.label,
+      'New York (GMT-05:00)'
+    )
+  })
+
+  it('shows Ho Chi Minh once, under whichever name the server saved', () => {
+    // The server stores the name its runtime resolves to, so Asia/Ho_Chi_Minh comes back as Asia/Saigon.
+    for (const saved of ['Asia/Ho_Chi_Minh', 'Asia/Saigon']) {
+      const matches = options(saved).filter((option) => option.label.startsWith('Ho Chi Minh'))
+      assert.deepEqual(matches, [
+        { group: 'Châu Á', value: saved, label: 'Ho Chi Minh (GMT+07:00)' }
+      ])
+    }
+    assert.ok(options('Asia/Bangkok').some((option) => option.label.startsWith('Ho Chi Minh')))
+  })
+
+  it('always keeps the saved value selectable', () => {
+    for (const saved of ['UTC', 'Etc/UTC', 'Etc/GMT-7', 'Mars/Olympus']) {
+      const matches = options(saved).filter((option) => option.value === saved)
+      assert.equal(matches.length, 1, saved)
+      assert.equal(matches[0].group, 'Khác', saved)
+    }
+  })
+
+  it('names the regions in the chosen language', () => {
+    const labels = (messages: Messages): string[] =>
+      timeZoneGroups('Asia/Bangkok', messages.settings.calendar.timeZoneRegions, at).map(
+        (group) => group.label
+      )
+    assert.deepEqual(labels(en).slice(0, 3), ['Asia', 'Europe', 'Americas'])
+    assert.deepEqual(labels(zh).slice(0, 3), ['亚洲', '欧洲', '美洲'])
+    assert.equal(labels(zh).length, labels(vi).length)
   })
 })
