@@ -1,0 +1,866 @@
+import type { EventRepeat, ReminderUnit, Weekday, WeekOfMonth } from '../backend'
+import { durationText } from './duration'
+
+const REMINDER_UNITS: Record<ReminderUnit, string> = {
+  minutes: 'phút',
+  hours: 'giờ',
+  days: 'ngày',
+  weeks: 'tuần'
+}
+
+const REPEAT_UNITS: Record<EventRepeat, string> = {
+  daily: 'ngày',
+  weekly: 'tuần',
+  monthly: 'tháng',
+  yearly: 'năm'
+}
+
+const WEEKDAYS: Record<Weekday, string> = {
+  mon: 'Th 2',
+  tue: 'Th 3',
+  wed: 'Th 4',
+  thu: 'Th 5',
+  fri: 'Th 6',
+  sat: 'Th 7',
+  sun: 'CN'
+}
+
+const LONG_WEEKDAYS: Record<Weekday, string> = {
+  mon: 'thứ Hai',
+  tue: 'thứ Ba',
+  wed: 'thứ Tư',
+  thu: 'thứ Năm',
+  fri: 'thứ Sáu',
+  sat: 'thứ Bảy',
+  sun: 'Chủ nhật'
+}
+
+const WEEKS_OF_MONTH: Record<WeekOfMonth, string> = {
+  1: 'đầu tiên',
+  2: 'tuần thứ hai',
+  3: 'tuần thứ ba',
+  4: 'tuần thứ tư',
+  [-1]: 'cuối cùng'
+}
+
+/** Vietnamese texts; the other languages have the same shape (`Messages`). */
+export const vi = {
+  locale: 'vi-VN',
+  /** Locale a system voice must have to read the replies. */
+  voiceLocale: 'vi-VN',
+  /** A date from its zero-padded parts. */
+  date: (y: string, m: string, d: string): string => `${d}/${m}/${y}`,
+  duration: (seconds: number): string =>
+    durationText(seconds, {
+      hour: (n) => `${n} giờ`,
+      minute: (n) => `${n} phút`,
+      second: (n) => `${n} giây`
+    }),
+  app: {
+    name: 'Trợ lý Lịch nói',
+    signInFailed: (reason: string): string => `Chưa thể đăng nhập: ${reason}`,
+    signedInGoogle: (email: string): string =>
+      `Đã đăng nhập ${email}. Các lệnh sẽ thao tác trực tiếp trên Google Calendar.`,
+    signedInLocal: 'Đã đăng nhập. Bạn đang dùng lịch nội bộ.',
+    signedOut: 'Đã đăng xuất.',
+    signedOutEverywhere: 'Đã đăng xuất khỏi mọi thiết bị.',
+    accountDeleted: 'Đã xóa tài khoản cùng toàn bộ dữ liệu.',
+    signOutFailed: (reason: string): string => `Đăng xuất thất bại: ${reason}`,
+    googleDisconnected: 'Đã ngắt kết nối Google. Bạn đang dùng lịch nội bộ.',
+    googleDisconnectFailed: (reason: string): string => `Không ngắt được Google: ${reason}`,
+    sendFailed: (reason: string): string => `Đã xảy ra lỗi khi gửi yêu cầu: ${reason}`,
+    failed: (reason: string): string => `Đã xảy ra lỗi: ${reason}`,
+    settings: 'Cài đặt',
+    close: 'Đóng bảng',
+    side: 'Giọng nói, lịch của bạn và câu lệnh mẫu'
+  },
+  header: {
+    unreachable: 'Không kết nối được máy chủ',
+    signingIn: 'Đang đăng nhập trên trình duyệt',
+    connecting: 'Đang kết nối máy chủ',
+    server: (url: string): string => `Máy chủ: ${url}`,
+    tools: 'Công cụ',
+    conversations: 'Danh sách cuộc trò chuyện',
+    settings: 'Cài đặt',
+    toLight: 'Chuyển sang giao diện sáng',
+    toDark: 'Chuyển sang giao diện tối',
+    lightTheme: 'Giao diện sáng',
+    darkTheme: 'Giao diện tối',
+    light: 'Sáng',
+    dark: 'Tối',
+    cancel: 'Hủy',
+    signInGoogle: 'Đăng nhập bằng Google',
+    signInGoogleHint: 'Mở trình duyệt để đăng nhập bằng Google',
+    signInDev: 'Đăng nhập thử',
+    signInDevHint: 'Dùng tài khoản thử nghiệm đã cấu hình',
+    signedIn: 'Đã đăng nhập',
+    signOut: 'Đăng xuất',
+    signOutHint: 'Đăng xuất khỏi tài khoản',
+    googleCalendar: 'Lịch Google',
+    localCalendar: 'Lịch nội bộ',
+    reconnectGoogle: 'Kết nối lại Google',
+    reconnectGoogleHint: 'Quyền Google đã mất, đăng nhập lại',
+    disconnectGoogle: 'Ngắt Google',
+    disconnectGoogleHint: 'Thu hồi quyền Google, chuyển sang lịch nội bộ',
+    connectGoogle: 'Kết nối Google',
+    connectGoogleHint: 'Đăng nhập bằng Google để dùng Google Calendar',
+    timeZone: 'Múi giờ của lịch'
+  },
+  chat: {
+    label: 'Hội thoại',
+    emptyTitle: 'Bạn muốn lên lịch gì?',
+    emptyText: 'Nói hoặc gõ một câu, chẳng hạn “Ngày mai tôi có lịch gì?”',
+    /** With an online model, which can be asked anything. */
+    llmTitle: 'Hôm nay bạn cần giúp gì?',
+    llmText: 'Hỏi đáp, viết, dịch, tính toán, lên kế hoạch, hoặc nói việc cần lên lịch.',
+    signedOutTitle: 'Bắt đầu với lịch của bạn',
+    signedOutText: 'Đăng nhập để xem lịch, đặt cuộc hẹn hoặc tìm thời gian rảnh bằng giọng nói.',
+    you: 'Bạn',
+    assistant: 'Trợ lý',
+    working: 'Trợ lý đang xử lý…',
+    confirm: 'Xác nhận',
+    cancel: 'Hủy',
+    /** After the kind of an answer that waits for the user. */
+    needsConfirm: 'Chờ bạn xác nhận',
+    needsAnswer: 'Chờ bạn trả lời',
+    copy: 'Sao chép',
+    copyCode: 'Sao chép mã',
+    copied: 'Đã sao chép',
+    copyFailed: 'Không sao chép được'
+  },
+  choices: {
+    pickOne: 'Chọn một lịch',
+    pickSeveral: 'Chọn một hoặc nhiều lịch',
+    pickTime: 'Chọn thời gian',
+    pickValue: 'Chọn một câu trả lời',
+    otherTime: 'Giờ khác',
+    useTime: 'Chọn giờ này',
+    selectAll: 'Chọn tất cả',
+    clear: 'Bỏ chọn',
+    remove: (n: number): string => (n > 0 ? `Xóa ${n} lịch đã chọn` : 'Đánh dấu lịch cần xóa'),
+    pick: (n: number): string => (n > 0 ? `Chọn ${n} lịch đã chọn` : 'Đánh dấu lịch cần chọn'),
+    /** Sent as the user's message; the server reads it back. */
+    number: (numbers: string, label?: string): string =>
+      `Số ${numbers}${label === undefined ? '' : `: ${label}`}`
+  },
+  event: {
+    untitled: 'Sự kiện',
+    allDay: 'Cả ngày',
+    location: 'Địa điểm',
+    notes: 'Ghi chú',
+    openInGoogle: 'Mở trong Google Calendar',
+    reminder: 'Thông báo',
+    repeat: 'Lặp lại',
+    tag: 'Tag',
+    busy: 'Bận',
+    free: 'Rảnh',
+    now: 'Đang diễn ra',
+    over: 'Đã qua',
+    edit: 'Sửa chi tiết',
+    editNamed: (title: string): string => `Sửa chi tiết lịch ${title}`,
+    /** A notification: "30 phút trước". */
+    before: (amount: number, unit: ReminderUnit): string =>
+      `${amount} ${REMINDER_UNITS[unit]} trước`,
+    atStart: 'Đúng giờ bắt đầu',
+    noReminder: 'Không nhắc',
+    /** Shown by the desktop when a notification is due: "Bắt đầu sau 30 phút". */
+    startsIn: (amount: number, unit: ReminderUnit): string =>
+      `Bắt đầu sau ${amount} ${REMINDER_UNITS[unit]}`,
+    startsNow: 'Bắt đầu ngay bây giờ',
+    /** "15:00, Thứ Năm 17/12"; `time` of an all-day event: "Cả ngày". */
+    startsAt: (time: string, weekday: string, day: string, month: string): string =>
+      `${time}, ${weekday} ${day}/${month}`,
+    units: REMINDER_UNITS,
+    repeats: {
+      daily: 'Hàng ngày',
+      weekly: 'Hàng tuần',
+      monthly: 'Hàng tháng',
+      yearly: 'Hàng năm',
+      workdays: 'Các ngày trong tuần (T2 đến T6)',
+      custom: 'Có lặp lại'
+    },
+    /** With more to it: "2 tuần một lần vào Th 2, Th 4, đến 30/06/2027". */
+    repeatEvery: (interval: number, unit: EventRepeat): string =>
+      `${interval} ${REPEAT_UNITS[unit]} một lần`,
+    repeatOn: (repeat: string, days: string): string => `${repeat} vào ${days}`,
+    repeatUntil: (repeat: string, date: string): string => `${repeat}, đến ${date}`,
+    repeatTimes: (repeat: string, count: number): string => `${repeat}, ${count} lần`,
+    weekdays: WEEKDAYS,
+    longWeekdays: LONG_WEEKDAYS,
+    /** "thứ Hai đầu tiên", "thứ Sáu cuối cùng" of a month. */
+    weekdayOfMonth: (weekday: Weekday, week: WeekOfMonth): string =>
+      `${LONG_WEEKDAYS[weekday]} ${WEEKS_OF_MONTH[week]}`,
+    /** A notification by e-mail: "Email 1 ngày trước". */
+    emailAt: (when: string): string => `Email ${when}`,
+    visibilities: { public: 'Công khai', private: 'Riêng tư' },
+    guests: 'Khách mời',
+    moreGuests: (n: number): string => `và ${n} người nữa`,
+    /** What a guest has answered to the invitation. */
+    answers: { yes: 'Đồng ý', no: 'Từ chối', maybe: 'Có thể', none: 'Chưa trả lời' },
+    /** What the user has answered to it. */
+    myAnswers: {
+      yes: 'Bạn sẽ tham gia',
+      no: 'Bạn không tham gia',
+      maybe: 'Bạn có thể tham gia',
+      none: 'Bạn chưa trả lời lời mời'
+    },
+    joinMeet: 'Vào Google Meet',
+    /** A video call of another service. */
+    joinCall: 'Vào cuộc gọi video',
+    colors: {
+      tomato: 'Đỏ',
+      flamingo: 'Hồng',
+      tangerine: 'Cam',
+      banana: 'Vàng',
+      sage: 'Xanh lá nhạt',
+      basil: 'Xanh lá',
+      peacock: 'Xanh da trời',
+      blueberry: 'Xanh dương',
+      lavender: 'Tím nhạt',
+      grape: 'Tím',
+      graphite: 'Xám'
+    }
+  },
+  editor: {
+    title: 'Chi tiết lịch',
+    name: 'Tiêu đề',
+    nameRequired: 'Hãy nhập tiêu đề của lịch.',
+    times: {
+      start: 'Bắt đầu',
+      startDate: 'Ngày bắt đầu',
+      startTime: 'Giờ bắt đầu',
+      end: 'Kết thúc',
+      endDate: 'Ngày kết thúc',
+      endTime: 'Giờ kết thúc',
+      missing: 'Hãy nhập đủ ngày và giờ.',
+      order: 'Lịch phải kết thúc sau khi bắt đầu.',
+      /** For several occurrences of some repetitions. */
+      day: 'Với cách lặp này, nhiều lần cùng lúc chỉ đổi được giờ, không đổi được ngày.'
+    },
+    place: 'Địa điểm',
+    placeHint: 'Thêm địa điểm',
+    reminders: 'Thông báo',
+    reminderModes: {
+      default: 'Theo mặc định của lịch',
+      custom: 'Tự chọn',
+      none: 'Không nhắc'
+    },
+    reminderAmount: (n: number): string => `Thông báo ${n}: trước bao lâu`,
+    reminderUnit: (n: number): string => `Thông báo ${n}: đơn vị`,
+    beforeStart: 'trước khi bắt đầu',
+    reminderWay: (n: number): string => `Thông báo ${n}: cách báo`,
+    reminderWays: { popup: 'Thông báo', email: 'Email' },
+    addReminder: 'Thêm thông báo',
+    removeReminder: (n: number): string => `Bỏ thông báo ${n}`,
+    reminderRange: 'Mỗi thông báo sớm nhất là 4 tuần trước khi bắt đầu.',
+    repeat: 'Lặp lại',
+    repeatNone: 'Không lặp lại',
+    repeatCustom: 'Theo quy tắc riêng',
+    repeatCustomHint: 'Lịch này lặp theo quy tắc riêng. Hãy đổi cách lặp trong Google Calendar.',
+    /** A repetition of the user's own. */
+    rule: {
+      own: 'Tùy chỉnh…',
+      every: 'Lặp lại mỗi',
+      unit: 'Ngày, tuần, tháng hay năm',
+      /** Of one and of several: "1 tuần", "2 tuần". */
+      units: { one: REPEAT_UNITS, many: REPEAT_UNITS },
+      days: 'Vào các ngày',
+      inMonth: 'Ngày trong tháng',
+      onDate: (day: number): string => `Vào ngày ${day}`,
+      onWeekday: (weekday: string): string => `Vào ${weekday}`,
+      end: 'Kết thúc lặp',
+      ends: { never: 'Không bao giờ', until: 'Đến ngày', count: 'Sau số lần' },
+      until: 'Ngày lặp cuối cùng',
+      count: 'Số lần',
+      times: 'lần',
+      /** When the event does not start on one of the chosen days. */
+      first: (day: string): string => `Lần đầu là ${day}.`,
+      range: (max: number): string => `Hãy nhập một số từ 1 đến ${max}.`,
+      untilRange: 'Hãy chọn một ngày không sớm hơn ngày bắt đầu.'
+    },
+    /** Which occurrences of a repeating event the form changes. */
+    scopes: {
+      label: 'Áp dụng cho',
+      occurrence: 'Chỉ lần này',
+      following: 'Lần này và các lần sau',
+      series: 'Tất cả các lần',
+      /** Why this one alone cannot be chosen once the repeat is another one. */
+      fixed: 'Không thể đổi cách lặp cho riêng một lần.',
+      /** For the repeating event itself, which has no choice. */
+      whole: 'Thay đổi áp dụng cho tất cả các lần của lịch này.'
+    },
+    tag: 'Tag màu',
+    tagDefault: 'Màu của lịch',
+    showAs: 'Trạng thái',
+    visibility: 'Chế độ hiển thị',
+    visibilityDefault: 'Theo mặc định của lịch',
+    meet: {
+      label: 'Cuộc gọi video',
+      add: 'Thêm Google Meet',
+      pending: 'Link sẽ được tạo khi bạn lưu.',
+      remove: 'Bỏ cuộc gọi video'
+    },
+    guests: {
+      label: 'Khách mời',
+      hint: 'Nhập email rồi nhấn Enter',
+      remove: (name: string): string => `Bỏ khách mời ${name}`,
+      organizer: 'Người tổ chức',
+      count: (n: number): string => `${n} khách mời`,
+      notify: 'Gửi email báo cho khách mời',
+      invalid: 'Email chưa đúng. Ví dụ: ten@example.com',
+      tooMany: (max: number): string => `Mỗi lần mời được tối đa ${max} người.`
+    },
+    /** The user's own answer to an invitation. */
+    answer: 'Bạn có tham gia không?',
+    answers: { yes: 'Có', no: 'Không', maybe: 'Có thể' },
+    description: 'Mô tả',
+    descriptionHint: 'Thêm mô tả',
+    save: 'Lưu thay đổi',
+    saving: 'Đang lưu…',
+    cancel: 'Hủy',
+    failed: (reason: string): string => `Chưa lưu được: ${reason}`
+  },
+  agenda: {
+    title: 'Lịch của bạn',
+    upcoming: 'Sắp tới',
+    recent: 'Vừa qua',
+    loading: 'Đang tải lịch…',
+    empty: 'Chưa có lịch nào sắp tới.',
+    failed: 'Chưa tải được lịch.',
+    retry: 'Thử lại',
+    today: 'Hôm nay',
+    tomorrow: 'Ngày mai',
+    yesterday: 'Hôm qua',
+    open: (title: string): string => `Xem và sửa chi tiết lịch ${title}`,
+    count: (n: number): string => (n > 0 ? `${n} lịch sắp tới` : 'Chưa có lịch sắp tới')
+  },
+  intents: {
+    LIST_EVENTS: 'Xem lịch',
+    CREATE_EVENT: 'Tạo lịch',
+    UPDATE_EVENT: 'Sửa lịch',
+    DELETE_EVENT: 'Xóa lịch',
+    CHECK_AVAILABILITY: 'Kiểm tra lịch trống',
+    SHOW_EVENT: 'Xem lịch',
+    CONFIRM_ACTION: 'Đã xác nhận',
+    REJECT_ACTION: 'Đã hủy',
+    CHAT: 'Trò chuyện',
+    UNKNOWN: 'Chưa rõ yêu cầu',
+    ERROR: 'Lỗi'
+  },
+  input: {
+    label: 'Câu lệnh',
+    placeholder: 'Hỏi về lịch hoặc nhập việc cần lên lịch…',
+    llmPlaceholder: 'Hỏi bất cứ điều gì, hoặc nhập lịch mới…',
+    signedOutPlaceholder: 'Hãy đăng nhập để bắt đầu…',
+    send: 'Gửi',
+    sending: 'Đang gửi…',
+    /** After "Enter" and after "Shift + Enter". */
+    enterHint: 'để gửi',
+    newLineHint: 'xuống dòng'
+  },
+  samples: {
+    title: 'Câu lệnh mẫu',
+    fill: (text: string): string => `Điền câu lệnh: ${text}`,
+    items: [
+      'Ngày mai tôi có lịch gì?',
+      'Đặt lịch họp nhóm lúc 9 giờ sáng mai',
+      'Chiều thứ sáu tôi rảnh lúc nào?',
+      'Dời cuộc họp nhóm sáng mai sang 10 giờ'
+    ],
+    llmItems: [
+      'Ngày mai tôi có lịch gì?',
+      'Lên lịch ôn TOEIC 2 tuần tới, mỗi tối 1 tiếng',
+      'Viết email xin nghỉ phép thứ sáu này',
+      'Dịch sang tiếng Anh: Hẹn gặp bạn vào tuần sau',
+      'Đặt lịch họp nhóm lúc 9 giờ sáng mai'
+    ]
+  },
+  mic: {
+    start: 'Bắt đầu nghe',
+    stop: 'Dừng nghe',
+    opening: 'Đang mở…',
+    signInFirst: 'Hãy đăng nhập trước',
+    denied: 'Chưa có quyền dùng micro. Hãy cho phép ứng dụng dùng micro trong cài đặt thiết bị.',
+    missing: 'Không tìm thấy micro. Hãy kết nối micro rồi thử lại.',
+    busy: 'Ứng dụng khác đang dùng micro.',
+    failed: 'Không thể khởi động micro.',
+    unsupported: 'Thiết bị này không hỗ trợ thu âm.'
+  },
+  wake: {
+    call: (phrase: string): string => `Gọi “${phrase}”`,
+    micStaysOn: 'Micro luôn bật khi chờ gọi',
+    localOnly: 'Chỉ nghe trên máy này cho tới khi bạn gọi',
+    notInstalled: 'Chưa cài mô hình nghe trên máy (pnpm stt:model)'
+  },
+  voice: {
+    title: 'Giọng nói',
+    status: 'Trạng thái giọng nói',
+    level: 'Mức âm thanh',
+    states: {
+      idle: ['Micro sẵn sàng', 'Bấm hình micro để ra lệnh bằng giọng nói'],
+      initializing: ['Đang khởi động…', 'Đang chuẩn bị bộ nhận biết giọng nói'],
+      listening: ['Đang nghe', 'Chưa phát hiện giọng nói'],
+      speaking: ['Đang thu giọng nói', 'Phát hiện giọng nói'],
+      'speech-ended': ['Đã thu xong', 'Sẵn sàng cho lệnh tiếp theo'],
+      transcribing: ['Đang nhận dạng…', 'Chuyển giọng nói thành văn bản'],
+      processing: ['Đang xử lý…', 'Đang thực hiện thao tác lịch'],
+      'speaking-assistant': ['Trợ lý đang đọc', 'Micro tạm dừng để tránh thu lại tiếng loa'],
+      success: ['Hoàn tất', 'Đã thực hiện thao tác lịch'],
+      error: ['Lỗi giọng nói', 'Không thể hoàn tất thao tác'],
+      signedOut: ['Chưa đăng nhập', 'Đăng nhập để ra lệnh bằng giọng nói']
+    },
+    asleep: (phrase: string): [string, string] => ['Đang chờ gọi', `Nói “${phrase}” để ra lệnh`],
+    awake: (idle: string): [string, string] => [
+      'Đang nghe',
+      `Im lặng ${idle} thì quay lại chờ gọi`
+    ],
+    nothingHeard: 'Không nhận diện được nội dung.',
+    requestFailed: 'Không thể xử lý yêu cầu.',
+    recognitionFailed: 'Không thể nhận diện giọng nói.',
+    startFailed: 'Không thể khởi động bộ nhận biết giọng nói.',
+    recognizing: 'Đang nhận dạng giọng nói…',
+    executing: 'Đang xử lý lệnh…',
+    details: 'Chi tiết',
+    hideDetails: 'Ẩn chi tiết',
+    clear: 'Xóa',
+    clearHint: 'Xóa nội dung lệnh giọng nói',
+    reading: 'Đang đọc',
+    stopReading: 'Dừng đọc',
+    stopReadingHint: 'Dừng đọc phản hồi',
+    replay: 'Nghe lại',
+    replayHint: 'Nghe lại phản hồi',
+    latency: 'Độ trễ từng bước',
+    steps: {
+      stt: 'Nhận dạng',
+      agent: 'Trợ lý',
+      firstSentence: 'Câu đầu',
+      firstAudio: 'Âm phản hồi',
+      tts: 'Đọc',
+      total: 'Tổng'
+    },
+    serverVoice: 'Giọng mặc định của máy chủ',
+    noVoice: 'Không tìm thấy giọng đọc nào trên hệ thống.',
+    otherVoice: (voice: string): string =>
+      `Hệ thống chưa có giọng tiếng Việt (vi-VN). Đang dùng giọng mặc định: ${voice}.`,
+    /** "15:00 đến 16:00" */
+    to: 'đến'
+  },
+  conversations: {
+    title: 'Cuộc trò chuyện',
+    start: 'Cuộc trò chuyện mới',
+    /** When they were last used. */
+    periods: { today: 'Hôm nay', yesterday: 'Hôm qua', week: '7 ngày qua', older: 'Cũ hơn' },
+    untitled: 'Cuộc trò chuyện chưa có tên',
+    loading: 'Đang tải cuộc trò chuyện…',
+    none: 'Chưa có cuộc trò chuyện nào.',
+    failed: 'Không thể tải cuộc trò chuyện.',
+    more: 'Tải thêm cuộc trò chuyện',
+    retry: 'Thử lại',
+    loadingMessages: 'Đang tải tin nhắn…',
+    messagesFailed: 'Không thể tải các tin nhắn trước đó.',
+    gone: 'Cuộc trò chuyện này không còn nữa.',
+    remove: (title: string): string => `Xóa cuộc trò chuyện “${title}”`,
+    removeTitle: 'Xóa cuộc trò chuyện này?',
+    removeText: 'Bạn sẽ không thể khôi phục các tin nhắn. Lịch của bạn không bị ảnh hưởng.',
+    removeConfirm: 'Xóa',
+    cancel: 'Hủy'
+  },
+  settings: {
+    loading: 'Đang tải cài đặt…',
+    loadFailed: 'Không tải được cài đặt của tài khoản. Các cài đặt của máy này vẫn dùng được.',
+    reload: 'Tải lại',
+    saving: 'Đang lưu…',
+    saved: 'Đã lưu.',
+    cancel: 'Hủy',
+    working: 'Đang thực hiện…',
+    tabList: 'Các nhóm cài đặt',
+    tabs: {
+      general: 'Chung',
+      appearance: 'Giao diện',
+      speech: 'Giọng đọc',
+      microphone: 'Micro',
+      ai: 'AI',
+      calendar: 'Lịch',
+      account: 'Tài khoản',
+      about: 'Giới thiệu'
+    },
+    systemDevice: 'Mặc định của hệ thống',
+    device: (n: number): string => `Thiết bị ${n}`,
+    deviceMissing: 'Thiết bị đã chọn',
+    deviceMissingHint: 'Thiết bị đã chọn không còn kết nối, nên app dùng thiết bị mặc định.',
+    general: {
+      language: 'Ngôn ngữ',
+      languageHint: 'Trợ lý chỉ nghe, trả lời và đọc bằng ngôn ngữ này. Giao diện cũng đổi theo.',
+      window: 'Cửa sổ',
+      alwaysOnTop: 'Luôn nằm trên các cửa sổ khác',
+      alwaysOnTopHint: 'Cửa sổ trợ lý không bị ứng dụng khác che.'
+    },
+    appearance: {
+      sample: {
+        question: 'Mai mình có lịch gì?',
+        answer: 'Ngày mai bạn họp nhóm lúc 9 giờ.',
+        button: 'Xem chi tiết'
+      },
+      colours: 'Màu sắc',
+      theme: 'Chế độ',
+      themes: { system: 'Theo hệ thống', light: 'Sáng', dark: 'Tối' },
+      palette: 'Màu chủ đề',
+      palettes: {
+        jade: 'Ngọc',
+        leaf: 'Lá',
+        ocean: 'Biển',
+        indigo: 'Chàm',
+        lavender: 'Oải hương',
+        rose: 'Hồng',
+        honey: 'Mật ong',
+        stone: 'Đá',
+        picture: 'Theo hình nền',
+        own: 'Tự chọn'
+      },
+      hue: 'Sắc màu',
+      backdrop: 'Hình nền',
+      picture: 'Chọn hình',
+      backdrops: {
+        none: 'Không có',
+        silk: 'Dải lụa',
+        hills: 'Đồi núi',
+        sea: 'Biển chiều',
+        sky: 'Bầu trời',
+        leaves: 'Vườn lá',
+        aurora: 'Cực quang',
+        own: 'Ảnh của bạn'
+      },
+      pick: 'Chọn ảnh từ máy…',
+      pickAnother: 'Đổi ảnh khác…',
+      removePicture: 'Xóa ảnh',
+      pictureHint: 'Ảnh của bạn chỉ nằm trên máy này.',
+      pictureSet: 'Đã đặt ảnh làm hình nền.',
+      pictureRemoved: 'Đã xóa ảnh.',
+      pictureProblems: {
+        unreadable: 'Không mở được tệp này. Hãy chọn ảnh JPG, PNG hoặc WebP.',
+        tooLarge: 'Ảnh quá lớn. Hãy chọn ảnh dưới 40 MB.',
+        notKept: 'Không lưu được ảnh trên máy này.'
+      },
+      blur: 'Độ mờ',
+      strength: 'Độ đậm của hình',
+      glass: 'Độ trong của khung',
+      glassHint: 'Khung luôn đủ đậm để chữ dễ đọc trên mọi hình.',
+      display: 'Hiển thị',
+      textSize: 'Cỡ chữ',
+      textSizes: { 90: 'Nhỏ', 100: 'Vừa', 115: 'Lớn', 130: 'Rất lớn' },
+      animations: 'Hiệu ứng chuyển động',
+      reset: 'Giao diện ban đầu',
+      resetHint: 'Ảnh của bạn vẫn được giữ lại để chọn.',
+      resetRun: 'Khôi phục',
+      resetDone: 'Đã khôi phục.'
+    },
+    speech: {
+      answers: 'Câu trả lời',
+      speak: 'Khi nào đọc thành tiếng',
+      speakModes: {
+        always: 'Luôn đọc',
+        voice: 'Chỉ khi tôi ra lệnh bằng giọng nói',
+        never: 'Không đọc'
+      },
+      voiceTitle: 'Giọng và âm thanh',
+      voice: 'Giọng đọc',
+      defaultVoice: 'Giọng mặc định của máy chủ',
+      savedVoice: (id: string): string => `Giọng đã lưu: ${id}`,
+      voicesLoading: 'Đang tải danh sách giọng đọc…',
+      voicesFailed: 'Không tải được danh sách giọng đọc.',
+      voicesNone: 'Chưa có giọng đọc để chọn.',
+      voiceMissing: 'Giọng đã lưu không có trong danh sách hiện tại.',
+      voicesReload: 'Tải lại danh sách giọng',
+      rate: 'Tốc độ đọc',
+      volume: 'Âm lượng',
+      speaker: 'Loa',
+      speakerHint: 'Giọng của hệ thống luôn phát ra loa mặc định.',
+      preview: 'Nghe thử',
+      previewHint: 'Nghe thử với giọng, tốc độ, âm lượng và loa đang chọn.',
+      stopPreview: 'Dừng',
+      sample: 'Xin chào, đây là giọng mình sẽ dùng để đọc lịch cho bạn.',
+      otherVoice: 'Giọng bạn chọn đang không đọc được, nên máy chủ tạm dùng giọng khác.',
+      systemVoice: 'Máy chủ chưa có giọng đọc, nên app dùng giọng của hệ thống.',
+      previewFailed: (reason: string): string => `Không đọc thử được: ${reason}`
+    },
+    microphone: {
+      input: 'Thiết bị thu âm',
+      device: 'Micro',
+      test: 'Kiểm tra micro',
+      testHint: 'Bấm rồi nói thử: thanh mức âm thanh phải chuyển động theo giọng bạn.',
+      stopTest: 'Dừng kiểm tra',
+      level: 'Mức âm thanh của micro',
+      noiseSuppression: 'Giảm tiếng ồn xung quanh',
+      autoGain: 'Tự chỉnh độ lớn của giọng nói',
+      calling: 'Gọi trợ lý',
+      wake: 'Chờ câu gọi',
+      wakeHint:
+        'Micro luôn bật khi chờ. Âm thanh chỉ được nghe trên máy này cho tới khi bạn nói câu gọi.',
+      wakePhrase: 'Câu gọi trợ lý',
+      wakePhraseHint: (example: string): string =>
+        `Mỗi ngôn ngữ có câu gọi riêng, mặc định: “${example}”.`,
+      wakePhraseSave: 'Lưu câu gọi',
+      wakePhraseReset: 'Dùng câu mặc định',
+      wakePhraseFailed: 'Không kiểm tra được câu gọi này. Hãy thử lại.',
+      wakePhraseProblems: {
+        'too-short': 'Câu gọi quá ngắn, dễ bị gọi nhầm. Hãy dùng từ 3 âm tiết trở lên.',
+        'too-long': 'Câu gọi quá dài. Hãy dùng tối đa 6 từ.',
+        'wrong-script': 'Câu gọi phải viết bằng tiếng Việt, chỉ gồm chữ cái.',
+        'unknown-word': 'Máy chưa biết cách đọc câu này. Hãy chọn từ khác.'
+      },
+      awake: 'Ngừng nghe khi im lặng quá',
+      awakeHint: 'Sau đó trợ lý quay lại chờ câu gọi.',
+      chimes: 'Âm báo khi được gọi và khi quay lại chờ',
+      shortcut: 'Phím tắt toàn hệ thống',
+      shortcutHint: 'Bấm để bắt đầu hoặc dừng nghe, kể cả khi bạn đang ở ứng dụng khác.',
+      shortcutNone: 'Không dùng',
+      shortcutTaken: 'Ứng dụng khác đang dùng phím tắt này. Hãy chọn phím khác.'
+    },
+    ai: {
+      engine: {
+        title: 'Model trả lời bạn',
+        cloud: 'Cloud',
+        local: 'Local',
+        cloudAbout: 'Model lớn trên mạng',
+        localAbout: 'Chạy ngay trên máy này',
+        inUse: 'Đang dùng',
+        choose: 'Bấm để dùng',
+        noKey: 'Chưa có API key',
+        noModel: 'Chưa tải về',
+        downloading: (percent: number): string => `Đang tải: ${percent}%`
+      },
+      title: 'LLM trực tuyến (API key của bạn)',
+      about:
+        'Mô hình lớn của Gemini, ChatGPT, Claude, OpenRouter hoặc DeepSeek. Ngoài lịch, trợ lý còn trả lời câu hỏi, viết, dịch, tính toán, lên kế hoạch nhiều buổi và đặt tên tóm tắt cho các cuộc trò chuyện.',
+      provider: 'Nhà cung cấp',
+      withKey: (provider: string): string => `${provider} · đã có key`,
+      active: (model: string): string => `Đang bật (${model}).`,
+      inactive:
+        'LLM đang tắt: trợ lý chỉ hiểu các mẫu câu về lịch có sẵn. Thêm API key của bạn để bật.',
+      otherActive: (active: string): string => `Đang dùng ${active}.`,
+      switchTo: (active: string, provider: string): string =>
+        `Đang dùng ${active}. Thêm API key ${provider} để chuyển sang.`,
+      rulesOnly: 'Máy chủ này không dùng AI để hiểu câu lệnh.',
+      key: (provider: string): string => `API key ${provider}`,
+      keyPlaceholder: 'Dán API key vào đây',
+      getKey: (provider: string): string => `Lấy key tại trang của ${provider}`,
+      savedKey: (last: string): string => `Key đã lưu: …${last}.`,
+      recognized: (provider: string): string =>
+        `Đây là key của ${provider} nên đã chọn ${provider}.`,
+      stored: (provider: string): string =>
+        `Key được kiểm tra với ${provider}, mã hóa trên máy chủ và không hiện lại. Tin nhắn và câu trả lời được gửi tới ${provider}, tính vào hạn mức của key; tin nhắn của các cuộc trò chuyện trước cũng được gửi để đặt tên cho chúng. LLM không nhận được nội dung đang có trong lịch của bạn.`,
+      geminiVoices:
+        'Key này cũng mở các giọng đọc của Gemini; khi dùng giọng đó, câu được đọc cũng gửi tới Google.',
+      saveKey: 'Lưu key',
+      replaceKey: 'Thay key',
+      checking: 'Đang kiểm tra key…',
+      keySaved: 'Key hợp lệ và đã được lưu.',
+      keyLoading: 'Đang đọc trạng thái key…',
+      keyLoadFailed: 'Không đọc được trạng thái key.',
+      model: 'Model',
+      defaultModel: (model: string): string => `${model} (mặc định)`,
+      test: 'Key còn dùng được không',
+      testHint: (provider: string): string =>
+        `Gửi một câu hỏi rất ngắn tới ${provider} bằng key đã lưu.`,
+      testRun: 'Kiểm tra',
+      testing: (provider: string): string => `Đang hỏi ${provider}…`,
+      results: {
+        ok: 'Key đang hoạt động tốt.',
+        refused: 'Nhà cung cấp không còn chấp nhận key này. Hãy thay bằng key khác.',
+        quota:
+          'Key đã hết hạn mức hoặc hết tiền. Trong lúc chờ, trợ lý chỉ hiểu các mẫu câu có sẵn.',
+        'no-model': 'Key này không dùng được model đang chọn. Hãy đổi model.',
+        unavailable: 'Nhà cung cấp chưa trả lời được lúc này. Hãy thử lại sau.'
+      },
+      remove: 'Xóa key đã lưu',
+      removeHint: 'LLM sẽ tắt cho tới khi bạn thêm key khác.',
+      removeHintOther: 'Trợ lý sẽ dùng key khác mà bạn đã lưu.',
+      removeKey: 'Xóa key',
+      keyRemoved: 'Đã xóa key.',
+      local: {
+        title: 'SLM trên máy này (chạy local)',
+        summary:
+          'Mô hình nhỏ chạy ngay trên máy, không cần API key: hiểu các câu về lịch, trò chuyện, viết, dịch, trả lời câu hỏi và đặt tên tóm tắt cho các cuộc trò chuyện. Vì nhỏ nên nó dễ sai hơn LLM trực tuyến ở những câu khó.',
+        about: (size: string): string =>
+          `Tải về một lần (${size}). Tin nhắn được đọc ngay trên máy này, không gửi tới nhà cung cấp AI nào. Chạy nhanh nhất trên máy có card đồ họa rời.`,
+        noRuntime:
+          'Cần Ollama, ứng dụng miễn phí để chạy model. Hãy cài hoặc mở Ollama; mục này sẽ tự nhận ra.',
+        getRuntime: 'Tải Ollama',
+        download: 'Tải về',
+        progress: (percent: number, done: string, size: string): string =>
+          `Đang tải: ${percent}% (${done} / ${size})`,
+        progressHint: 'Bạn có thể đóng Cài đặt, app vẫn tải tiếp. Tải xong sẽ tự bật.',
+        cancelDownload: 'Hủy tải',
+        problems: {
+          'disk-full': 'Ổ đĩa không đủ chỗ để tải model.',
+          outdated: 'Bản Ollama trên máy quá cũ cho model này. Hãy cập nhật Ollama rồi tải lại.',
+          'download-failed': 'Chưa tải xong model. Bấm tải lại để tiếp tục phần còn thiếu.'
+        },
+        on: 'Lệnh ngắn, rõ ràng được trả lời ngay. Câu nói tự do và trò chuyện phải hỏi model: mất vài giây nếu máy có card đồ họa rời, lâu hơn nhiều nếu không.',
+        memory: {
+          loaded: 'Đang dùng, đã sẵn sàng trong bộ nhớ.',
+          loading: 'Đang dùng, đang nạp vào bộ nhớ…',
+          empty: 'Đang dùng. Model sẽ được nạp khi bạn hỏi.'
+        },
+        off: 'Đã tải về. Chọn Local ở trên cùng để dùng thay cho LLM trực tuyến.',
+        instead: 'Đang dùng model local. Chọn Cloud ở trên cùng để dùng LLM trực tuyến.',
+        test: 'Thử model',
+        testHint: 'Hỏi model một câu ngắn ngay trên máy này, kể cả khi bạn đang dùng Cloud.',
+        testRun: 'Chạy thử',
+        testing: (model: string): string =>
+          `Đang hỏi ${model}… Lần đầu lâu hơn vì phải nạp model vào bộ nhớ.`,
+        testOk: (model: string, seconds: string, reply: string): string =>
+          `${model} trả lời sau ${seconds} giây: “${reply}”`,
+        testProblems: {
+          'no-runtime': 'Không thấy Ollama đang chạy. Hãy mở Ollama rồi thử lại.',
+          'not-installed': 'Model chưa có trên máy. Hãy tải về trước.',
+          'no-answer': 'Model không trả lời. Hãy thử lại, hoặc khởi động lại Ollama.'
+        },
+        remove: 'Xóa model khỏi máy',
+        removeHint: (size: string): string =>
+          `Giải phóng khoảng ${size}. Các ứng dụng khác dùng chung Ollama cũng không còn model này.`,
+        removeButton: 'Xóa model',
+        removeFailed: 'Chưa xóa được model. Hãy thử lại.'
+      }
+    },
+    calendar: {
+      source: 'Lịch đang dùng',
+      google: 'Google Calendar',
+      googleOn: (email: string): string => `Đang dùng Google Calendar của ${email}.`,
+      googleLost: 'Quyền truy cập đã mất. Hãy kết nối lại để tiếp tục dùng Google Calendar.',
+      googleOff: 'Bạn đang dùng lịch nội bộ của app.',
+      googleUnavailable: 'Máy chủ này chưa bật đăng nhập Google. Bạn đang dùng lịch nội bộ.',
+      connect: 'Kết nối Google',
+      reconnect: 'Kết nối lại',
+      connecting: 'Hãy hoàn tất đăng nhập trên trình duyệt…',
+      disconnect: 'Ngắt kết nối',
+      disconnectText: 'App sẽ chuyển sang lịch nội bộ. Các sự kiện trên Google không bị xóa.',
+      events: 'Sự kiện',
+      timeZone: 'Múi giờ của lịch',
+      timeZoneRegions: {
+        Asia: 'Châu Á',
+        Europe: 'Châu Âu',
+        America: 'Châu Mỹ',
+        Africa: 'Châu Phi',
+        Australia: 'Úc',
+        Pacific: 'Thái Bình Dương',
+        Atlantic: 'Đại Tây Dương',
+        Indian: 'Ấn Độ Dương',
+        Antarctica: 'Nam Cực',
+        Arctic: 'Bắc Cực',
+        Other: 'Khác'
+      },
+      length: 'Thời lượng mặc định',
+      lengthHint:
+        'Dùng khi bạn không nói sự kiện kéo dài bao lâu. Riêng gọi điện và cà phê tối đa 30 phút.',
+      confirmation: 'Hỏi trước khi sửa, xóa, hoặc tạo sự kiện bằng giọng nói',
+      confirmationOn: 'Trợ lý chờ bạn xác nhận rồi mới thay đổi lịch.',
+      confirmationOff: 'Trợ lý thay đổi lịch ngay, không hỏi lại.'
+    },
+    account: {
+      profile: 'Đang đăng nhập',
+      signOut: 'Đăng xuất',
+      signOutHint: 'Chỉ trên máy này.',
+      signOutAll: 'Đăng xuất khỏi mọi thiết bị',
+      signOutAllHint: 'Các thiết bị khác sẽ phải đăng nhập lại trong ít phút nữa.',
+      signOutAllText: 'Máy này cũng sẽ đăng xuất ngay.',
+      signOutAllConfirm: 'Đăng xuất tất cả',
+      data: 'Dữ liệu của bạn',
+      export: 'Tải dữ liệu về máy',
+      exportHint: 'Một tệp JSON gồm hồ sơ, cài đặt, lịch nội bộ và lịch sử hội thoại.',
+      exportRun: 'Tải về',
+      exported: 'Đã lưu tệp.',
+      clear: 'Xóa toàn bộ lịch sử hội thoại',
+      clearHint: 'Các sự kiện trong lịch không bị xóa.',
+      clearText: 'Bạn sẽ không thể khôi phục các cuộc trò chuyện.',
+      clearRun: 'Xóa lịch sử',
+      cleared: 'Đã xóa toàn bộ lịch sử hội thoại.',
+      remove: 'Xóa tài khoản',
+      removeHint: 'Xóa vĩnh viễn tài khoản, lịch nội bộ, lịch sử và API key đã lưu.',
+      removeText: (email: string): string =>
+        `Không thể khôi phục. Các sự kiện trên Google không bị xóa. Nhập ${email} để xác nhận.`,
+      removeRun: 'Xóa vĩnh viễn',
+      emailLabel: 'Email của bạn'
+    },
+    about: {
+      app: 'Ứng dụng',
+      version: 'Phiên bản',
+      server: 'Máy chủ',
+      connection: 'Kết nối',
+      checking: 'Đang kiểm tra kết nối…',
+      online: (ms: number): string => `Đã kết nối, phản hồi sau ${ms} mili giây.`,
+      check: 'Kiểm tra lại',
+      localSpeech: 'Nghe câu gọi trên máy',
+      installed: 'Đã cài cho ngôn ngữ đang dùng.',
+      reset: 'Đặt lại cài đặt của máy này',
+      resetHint:
+        'Đưa giao diện, giọng đọc, micro, câu gọi và phím tắt của máy này về ban đầu. Cài đặt của tài khoản giữ nguyên.',
+      resetText: 'Các lựa chọn hiện tại và ảnh nền bạn đã thêm trên máy này sẽ mất.',
+      resetRun: 'Đặt lại',
+      resetDone: 'Đã đặt lại.'
+    }
+  },
+  errors: {
+    UNAUTHORIZED: 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.',
+    INVALID_GRANT: 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.',
+    GOOGLE_REAUTH_REQUIRED: 'Quyền truy cập Google Calendar đã mất. Hãy kết nối lại Google.',
+    GOOGLE_NOT_CONFIGURED: 'Máy chủ chưa cấu hình đăng nhập Google.',
+    RATE_LIMITED: 'Bạn thao tác quá nhanh. Hãy thử lại sau ít giây.',
+    STT_UNAVAILABLE: 'Máy chủ chưa bật nhận dạng giọng nói.',
+    TTS_UNAVAILABLE: 'Máy chủ chưa bật giọng đọc.',
+    INVALID_API_KEY:
+      'Key không hợp lệ. Hãy xem đã chọn đúng nhà cung cấp chưa, rồi sao chép lại key.',
+    GEMINI_KEY_REQUIRED: 'Tính năng này cần API key Gemini của bạn. Hãy thêm key trong Cài đặt.',
+    LLM_KEY_REQUIRED: 'Chưa có key của nhà cung cấp này. Hãy thêm key trong Cài đặt.',
+    UPSTREAM_ERROR: 'Dịch vụ bên ngoài đang lỗi. Hãy thử lại sau.',
+    SERVICE_UNAVAILABLE: 'Máy chủ đang bận. Hãy thử lại sau.',
+    PAYLOAD_TOO_LARGE: 'Nội dung quá dài.',
+    UNSUPPORTED_MEDIA_TYPE: 'Định dạng âm thanh không được hỗ trợ.',
+    VALIDATION_ERROR: 'Dữ liệu gửi lên không hợp lệ.',
+    NOT_FOUND: 'Không tìm thấy dữ liệu.',
+    FORBIDDEN: 'Bạn không có quyền thực hiện thao tác này.',
+    CONFLICT: 'Dữ liệu vừa bị thay đổi ở nơi khác. Hãy thử lại.',
+    INTERNAL_ERROR: 'Máy chủ gặp lỗi. Hãy thử lại sau.',
+    BACKEND_UNREACHABLE: 'Không kết nối được tới máy chủ. Hãy kiểm tra kết nối rồi thử lại.',
+    TIMEOUT: 'Máy chủ phản hồi quá lâu. Hãy thử lại.',
+    SIGN_IN_TIMEOUT: 'Hết thời gian chờ đăng nhập trên trình duyệt.',
+    SIGN_IN_CANCELLED: 'Đã hủy đăng nhập.',
+    DEV_LOGIN_UNAVAILABLE: 'Máy chủ chưa bật đăng nhập thử nghiệm.',
+    access_denied: 'Bạn đã từ chối cấp quyền Google.',
+    unverified_email: 'Email Google chưa được xác minh.',
+    account_conflict: 'Email này đã gắn với một tài khoản Google khác.',
+    temporarily_unavailable: 'Dịch vụ đăng nhập tạm thời không khả dụng.',
+    server_error: 'Đăng nhập thất bại do lỗi máy chủ.'
+  },
+  /** Which language model answers. */
+  model: {
+    cloud: 'Cloud',
+    local: 'Local',
+    off: 'Chưa bật AI',
+    loading: 'đang nạp…',
+    noRuntime: 'Ollama chưa chạy',
+    usesCloud: (name: string): string => `Đang dùng model cloud ${name}`,
+    usesLocal: (name: string): string => `Đang dùng model local ${name}, chạy trên máy này`,
+    usesNone: 'Trợ lý chỉ hiểu các mẫu câu về lịch có sẵn',
+    change: 'Bấm để đổi model.',
+    toCloud: (name: string): string =>
+      `Đã chuyển sang Cloud: ${name}. Tin nhắn được gửi tới nhà cung cấp của model.`,
+    toLocal: (name: string): string =>
+      `Đã chuyển sang Local: ${name}. Model chạy ngay trên máy này.`,
+    toNone: 'Đã tắt AI. Trợ lý chỉ hiểu các mẫu câu về lịch có sẵn.',
+    byCloud: (name: string): string => `Model cloud ${name} trả lời`,
+    byLocal: (name: string): string => `Model local ${name} trả lời, trên máy này`
+  },
+  unknownError: 'Đã xảy ra lỗi không xác định.',
+  errorWithCode: (code: string): string => `Lỗi: ${code}`,
+  /** Asked to try the model: the answer is easy to check. What it says about itself is often wrong. */
+  localLlmTest: 'Thủ đô của Việt Nam là thành phố nào? Trả lời bằng một câu ngắn.',
+  commandEmpty: 'Câu lệnh trống.',
+  commandTooLong: (max: number): string => `Câu lệnh dài quá ${max} ký tự.`,
+  browser: {
+    signedIn: 'Đăng nhập thành công. Bạn có thể đóng tab này và quay lại ứng dụng.',
+    signInFailed: 'Đăng nhập thất bại. Hãy quay lại ứng dụng Voice Calendar Agent.'
+  }
+}
+
+export type Messages = typeof vi
