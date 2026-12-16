@@ -1,0 +1,222 @@
+/* Blue is online, green is this computer: in the header, under the answers and in the settings. */
+[data-model='cloud'] {
+  --model: var(--kind-updated);
+  --model-soft: var(--kind-updated-soft);
+}
+[data-model='local'] {
+  --model: var(--kind-created);
+  --model-soft: var(--kind-created-soft);
+}
+[data-model='none'] {
+  --model: var(--text-soft);
+  --model-soft: var(--surface-muted);
+}
+
+.model-spot {
+  position: relative;
+  min-width: 0;
+}
+.model-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 300px;
+  min-height: 34px;
+  padding: 0 12px 0 9px;
+  border: 1px solid color-mix(in srgb, var(--model) 45%, var(--line));
+  border-radius: 999px;
+  background: var(--model-soft);
+  color: var(--model);
+  font-size: 12px;
+  white-space: nowrap;
+  transition:
+    background-color 300ms ease,
+    border-color 300ms ease,
+    color 300ms ease;
+}
+.model-badge:hover {
+  border-color: var(--model);
+}
+.model-badge[data-state='no-runtime'] {
+  --model: var(--warn);
+  --model-soft: var(--warn-soft);
+}
+.model-badge-icon {
+  display: grid;
+  flex: none;
+}
+.model-badge-kind {
+  flex: none;
+  font-weight: 700;
+}
+.model-badge-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+}
+.model-badge-note {
+  flex: none;
+  color: var(--text-soft);
+  font-style: italic;
+}
+.model-notice-place {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 8px);
+  right: 0;
+  width: max-content;
+  max-width: min(340px, calc(100vw - 28px));
+  pointer-events: none;
+}
+.model-notice {
+  padding: 9px 13px;
+  border: 1px solid var(--model);
+  border-radius: var(--radius-sm);
+  background: var(--model-soft);
+  color: var(--model);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.answered-by {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--model);
+  overflow-wrap: anywhere;
+}
+
+/* In a narrow window the header has room for its kind, not for its name; the notice and the settings tell that. */
+@media (max-width: 859px) {
+  .model-badge {
+    max-width: 210px;
+  }
+}
+@media (max-width: 639px) {
+  .model-badge {
+    padding: 0 9px 0 7px;
+  }
+  .model-badge-name,
+  .model-badge-note {
+    display: none;
+  }
+  /* At the edge of the window, wherever in the header the badge is. */
+  .app-header {
+    position: relative;
+  }
+  .model-spot {
+    position: static;
+  }
+  .model-notice-place {
+    top: 54px;
+  }
+}
+
+/* The two models to choose from in the settings. */
+.engine-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.engine {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 12px;
+  align-content: start;
+  padding: 14px;
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+  transition:
+    background-color 220ms ease,
+    border-color 220ms ease,
+    box-shadow 220ms ease;
+}
+.engine:hover {
+  border-color: color-mix(in srgb, var(--model) 55%, var(--line));
+}
+.engine:has(:checked) {
+  border-color: var(--model);
+  background: var(--model-soft);
+}
+.engine:has(:disabled) {
+  border-style: dashed;
+  background: transparent;
+  cursor: not-allowed;
+}
+.engine:has(:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.engine input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+.engine-icon {
+  display: grid;
+  grid-row: span 2;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--surface-muted);
+  color: var(--text-soft);
+  transition:
+    background-color 220ms ease,
+    color 220ms ease;
+}
+.engine:has(:checked) .engine-icon {
+  background: var(--model);
+  color: var(--surface);
+}
+.engine-kind {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.engine-about {
+  color: var(--text-soft);
+  font-size: 12px;
+}
+.engine-foot {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  min-height: 24px;
+  margin-top: 8px;
+}
+.engine-model {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+.engine-state {
+  color: var(--text-soft);
+  font-size: 12px;
+}
+.engine:has(:checked) .engine-state {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--model);
+  color: var(--surface);
+  font-weight: 700;
+}
+@media (max-width: 479px) {
+  .engine-switch {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
