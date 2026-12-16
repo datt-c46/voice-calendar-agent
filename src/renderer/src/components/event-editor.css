@@ -1,0 +1,479 @@
+/* The details of one event (EventEditor). */
+.workspace-dialog:has(.event-editor) {
+  max-height: min(840px, calc(100% - 28px));
+}
+/* What the keyboard or a problem brings into view stops above the buttons, not behind them. */
+.dialog-body:has(> .event-editor) {
+  scroll-padding: 12px 0 76px;
+}
+.event-editor {
+  --control-h: 38px;
+  /* Its hidden texts scroll along; otherwise they stretch the dialog, which then scrolls its title away. */
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+.editor-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.editor-field > label:not(.editor-check),
+.editor-field > legend,
+.editor-edge > label,
+.editor-line > label,
+.editor-line > legend,
+.editor-label {
+  padding: 0;
+  color: var(--text-soft);
+  font-size: 12px;
+  font-weight: 600;
+}
+.editor-control {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control-h);
+  padding: 6px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+/* A select draws its text a little further in than a field does, and has an arrow at its end. */
+select.editor-control {
+  padding-inline: 8px 4px;
+}
+.editor-control::placeholder {
+  color: var(--text-muted);
+}
+.editor-control[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+.editor-control:focus-visible {
+  outline-offset: 0;
+}
+textarea.editor-control {
+  min-height: 76px;
+  resize: vertical;
+}
+.editor-name {
+  font-weight: 600;
+}
+/* The start above the end, each a label, a date and, unless it takes whole days, a time. */
+.editor-times {
+  display: grid;
+  grid-template-columns: auto minmax(0, 190px) minmax(0, 124px);
+  gap: 8px 10px;
+  align-items: center;
+}
+.editor-edge {
+  display: contents;
+}
+.editor-edge > label {
+  grid-column: 1;
+}
+/* What these say in words, and whether it is all day. */
+.editor-when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 14px;
+  min-height: 30px;
+  color: var(--text-soft);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.editor-when > p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 7px;
+  margin: 0;
+}
+.editor-when > .editor-check {
+  margin-left: auto;
+}
+.editor-check {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 8px;
+  min-height: 30px;
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+}
+.editor-check input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--primary);
+  cursor: inherit;
+}
+.editor-hint {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.editor-fixed {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-h);
+  padding: 8px 12px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  color: var(--text-soft);
+}
+.editor-hint,
+.editor-error {
+  margin: 0;
+}
+.editor-error {
+  color: var(--danger);
+  font-size: 12px;
+}
+/* The own rule: one line that says it, with what it is made of folded away behind. */
+.editor-rule {
+  margin-top: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+/* Only this line is tinted: a problem further down is not easy to read on it. */
+.editor-rule > summary {
+  padding: 9px 12px;
+  border-radius: 7px;
+  background: var(--surface-muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+.editor-rule > summary:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+.editor-rule[open] > summary {
+  border-radius: 7px 7px 0 0;
+}
+.editor-rule-body {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 10px 12px 12px;
+}
+.editor-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.editor-line > label,
+.editor-line > legend {
+  /* Floated, a legend takes its place in the line like any other part of it. */
+  float: left;
+  flex: 0 0 98px;
+}
+/* How it ends, or where in the month; a date or a number may stand beside it. */
+.editor-line > select:not(.editor-unit) {
+  flex: 1 1 100px;
+}
+.editor-number {
+  flex: 0 0 72px;
+  width: 72px;
+}
+.editor-unit {
+  flex: 0 1 112px;
+}
+.editor-way {
+  flex: 0 1 120px;
+}
+.editor-date {
+  flex: 0 0 146px;
+}
+/* The seven days of a week, each on or off. */
+.editor-days {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 4px;
+  min-width: 0;
+}
+.editor-days label {
+  position: relative;
+  display: grid;
+  flex: 1 1 0;
+  place-items: center;
+  min-width: 0;
+  min-height: 34px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.editor-days label:has(:checked) {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 600;
+}
+.editor-days label:has(:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 1px;
+}
+.editor-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 14px;
+  align-items: start;
+}
+/* Two or three short answers, side by side. */
+.editor-choices {
+  display: flex;
+  min-height: var(--control-h);
+  margin-top: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.editor-choices label {
+  position: relative;
+  display: grid;
+  flex: 1 1 0;
+  place-items: center;
+  padding: 6px 8px;
+  text-align: center;
+  cursor: pointer;
+}
+.editor-choices label + label {
+  border-left: 1px solid var(--line-strong);
+}
+.editor-choices label:has(:checked) {
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 600;
+}
+.editor-choices label:has(:disabled) {
+  background: var(--surface-muted);
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+.editor-choices label:has(:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+.editor-choices input,
+.editor-days input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+.editor-reminders {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.editor-reminder {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.editor-before {
+  flex: 1 0 auto;
+  color: var(--text-soft);
+  font-size: 13px;
+}
+.editor-icon-btn {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-soft);
+}
+.editor-icon-btn:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.editor-add {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 5px;
+}
+/* The video call: its link, with the button that takes it away. */
+.editor-call {
+  gap: 8px;
+  padding: 0 1px 0 12px;
+}
+.editor-call > a,
+.editor-call > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.editor-call > a {
+  color: var(--primary);
+}
+.editor-guests {
+  max-height: 172px;
+  margin: 2px 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  list-style: none;
+}
+.editor-guests li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 3px 3px 3px 12px;
+}
+.editor-guests li + li {
+  border-top: 1px solid var(--line);
+}
+.editor-guests small {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+/* The organizer has no button at the end. */
+.editor-guests small:last-child {
+  margin-right: 9px;
+}
+.editor-guest {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+.editor-guest small,
+.editor-guest small:last-child {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.editor-tag-name {
+  margin-left: 6px;
+  color: var(--text);
+}
+.editor-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 6px;
+}
+.editor-swatch {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--tone);
+  cursor: pointer;
+}
+.editor-swatch input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+/* The chosen one: a ring in the text colour, clear of the swatch. */
+.editor-swatch:has(:checked) {
+  box-shadow:
+    0 0 0 3px var(--surface),
+    0 0 0 5px var(--text);
+}
+.editor-swatch:has(:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 6px;
+}
+/* Stays in view while the form scrolls: the buttons, and why the last try failed. */
+.editor-footer {
+  position: sticky;
+  bottom: -18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 -20px -18px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+@media (max-width: 639px) {
+  .editor-footer {
+    bottom: -12px;
+    margin: 0 -14px -12px;
+    padding: 10px 14px;
+  }
+}
+@media (max-width: 500px) {
+  .editor-reminder .editor-before {
+    display: none;
+  }
+}
+@media (max-width: 420px) {
+  .editor-pair {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 13px;
+  }
+  .editor-reminder .editor-number {
+    flex-basis: 64px;
+  }
+  .editor-line {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+  .editor-line > label,
+  .editor-line > legend {
+    flex-basis: 100%;
+  }
+}
+/* The smallest windows: the labels of the times stand above them, and a notification takes two lines. */
+@media (max-width: 400px) {
+  .editor-times {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 124px);
+    row-gap: 4px;
+  }
+  .editor-edge > label {
+    grid-column: 1 / -1;
+  }
+  .editor-reminder {
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr) 36px;
+  }
+  .editor-way {
+    grid-column: span 2;
+  }
+  .editor-reminder > .editor-icon-btn {
+    grid-area: 1 / 3;
+  }
+}

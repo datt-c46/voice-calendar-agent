@@ -1,0 +1,27 @@
+/* A guest of an event with the answer (GuestName). */
+.guest-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+.guest-name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.guest-name .icon {
+  flex: none;
+  color: var(--warn);
+}
+.guest-name[data-answer='yes'] .icon {
+  color: var(--ok);
+}
+.guest-name[data-answer='no'] .icon {
+  color: var(--danger);
+}
+.guest-name[data-answer='no'] .guest-name-text {
+  color: var(--text-muted);
+}
