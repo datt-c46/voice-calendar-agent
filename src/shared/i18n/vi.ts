@@ -477,7 +477,7 @@ export const vi = {
     tabs: {
       general: 'Chung',
       appearance: 'Giao diện',
-      speech: 'Giọng đọc',
+      speech: 'Âm thanh',
       microphone: 'Micro',
       ai: 'AI',
       calendar: 'Lịch',
@@ -581,7 +581,35 @@ export const vi = {
       sample: 'Xin chào, đây là giọng mình sẽ dùng để đọc lịch cho bạn.',
       otherVoice: 'Giọng bạn chọn đang không đọc được, nên máy chủ tạm dùng giọng khác.',
       systemVoice: 'Máy chủ chưa có giọng đọc, nên app dùng giọng của hệ thống.',
-      previewFailed: (reason: string): string => `Không đọc thử được: ${reason}`
+      previewFailed: (reason: string): string => `Không đọc thử được: ${reason}`,
+      sounds: {
+        title: 'Âm thanh báo hiệu',
+        about:
+          'Mỗi việc có một âm riêng, để bạn nhận ra mà không cần nhìn. Bấm vào tên để nghe thử.',
+        volume: 'Âm lượng báo hiệu',
+        groups: {
+          answerSounds: 'Khi trợ lý trả lời',
+          touchSounds: 'Khi bạn thao tác',
+          chimes: 'Khi micro bắt đầu và ngừng nghe'
+        },
+        listen: (name: string): string => `Nghe thử: ${name}`,
+        names: {
+          reply: 'Trả lời',
+          created: 'Đã tạo lịch',
+          updated: 'Đã sửa lịch',
+          deleted: 'Đã xóa lịch',
+          question: 'Hỏi lại bạn',
+          problem: 'Không làm được',
+          sent: 'Gửi tin nhắn',
+          tap: 'Bấm nút',
+          on: 'Bật',
+          off: 'Tắt',
+          cloud: 'Chuyển sang Cloud',
+          local: 'Chuyển sang Local',
+          listening: 'Bắt đầu nghe',
+          waiting: 'Ngừng nghe'
+        }
+      }
     },
     microphone: {
       input: 'Thiết bị thu âm',
@@ -610,7 +638,6 @@ export const vi = {
       },
       awake: 'Ngừng nghe khi im lặng quá',
       awakeHint: 'Sau đó trợ lý quay lại chờ câu gọi.',
-      chimes: 'Âm báo khi được gọi và khi quay lại chờ',
       shortcut: 'Phím tắt toàn hệ thống',
       shortcutHint: 'Bấm để bắt đầu hoặc dừng nghe, kể cả khi bạn đang ở ứng dụng khác.',
       shortcutNone: 'Không dùng',

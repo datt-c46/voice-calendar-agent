@@ -187,6 +187,38 @@
   scroll-margin-block: 16px;
 }
 
+.sound-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sound-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  transition:
+    background-color var(--ease),
+    border-color var(--ease);
+}
+
+.sound-chip svg {
+  flex: none;
+  color: var(--primary);
+}
+
+.sound-chip:hover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
 /* Nothing to say yet: the live regions take no room. */
 .settings-feedback:empty {
   position: absolute;

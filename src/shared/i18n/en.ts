@@ -464,7 +464,7 @@ export const en: Messages = {
     tabs: {
       general: 'General',
       appearance: 'Appearance',
-      speech: 'Speech',
+      speech: 'Sound',
       microphone: 'Microphone',
       ai: 'AI',
       calendar: 'Calendar',
@@ -569,7 +569,35 @@ export const en: Messages = {
       sample: 'Hello, this is the voice I will use to read your calendar.',
       otherVoice: 'The chosen voice cannot speak right now, so the server used another one.',
       systemVoice: 'The server has no voice, so the app uses one of the system.',
-      previewFailed: (reason: string): string => `The sample could not be played: ${reason}`
+      previewFailed: (reason: string): string => `The sample could not be played: ${reason}`,
+      sounds: {
+        title: 'Sound effects',
+        about:
+          'Each thing has a sound of its own, so you know it without looking. Press a name to hear it.',
+        volume: 'Effects volume',
+        groups: {
+          answerSounds: 'When the assistant answers',
+          touchSounds: 'When you do something',
+          chimes: 'When the microphone starts and stops listening'
+        },
+        listen: (name: string): string => `Listen: ${name}`,
+        names: {
+          reply: 'Answer',
+          created: 'Event created',
+          updated: 'Event changed',
+          deleted: 'Event deleted',
+          question: 'Question for you',
+          problem: 'Could not be done',
+          sent: 'Message sent',
+          tap: 'Button',
+          on: 'On',
+          off: 'Off',
+          cloud: 'Switched to Cloud',
+          local: 'Switched to Local',
+          listening: 'Listening',
+          waiting: 'Not listening'
+        }
+      }
     },
     microphone: {
       input: 'Recording device',
@@ -598,7 +626,6 @@ export const en: Messages = {
       },
       awake: 'Stop listening after a silence of',
       awakeHint: 'The assistant then waits for the wake phrase again.',
-      chimes: 'Play a sound when called and when waiting again',
       shortcut: 'System-wide shortcut',
       shortcutHint: 'Starts or stops listening, also while you are in another application.',
       shortcutNone: 'None',

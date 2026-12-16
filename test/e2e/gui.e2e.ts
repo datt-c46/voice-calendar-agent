@@ -11,6 +11,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { after, afterEach, before, describe, it } from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { vi } from '../../src/shared/i18n/vi'
 import { startE2EBackend, type E2EBackend } from './backendHarness'
@@ -220,6 +221,9 @@ describe(
       'runs a spoken command end to end (mic → VAD → STT → agent → TTS)',
       { skip: !existsSync(SPEECH_WAV) },
       async () => {
+        // What is said while the last answer is still being read aloud counts as its echo.
+        const reading = (): string => app.logs.filter((l) => l.includes('[TTS Queue]')).at(-1) ?? ''
+        for (let i = 0; i < 100 && !reading().includes('Completed all'); i++) await delay(100)
         const transcript = 'Ngày mai tôi có lịch gì'
         backend.gemini.transcripts.push(transcript)
         const sttBefore = backend.count('POST', '/api/v1/voice/transcribe')

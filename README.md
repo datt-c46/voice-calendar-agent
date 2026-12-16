@@ -30,16 +30,16 @@ Nút ở góc trái thanh đầu trang ẩn hoặc hiện cột này (máy nhớ
 
 Cài đặt chia thành 8 tab, đổi mục nào là lưu ngay mục đó:
 
-| Tab            | Có gì                                                                             |
-| -------------- | --------------------------------------------------------------------------------- |
-| **Chung**      | ngôn ngữ, luôn hiện trên cùng                                                     |
-| **Giao diện**  | sáng/tối, màu chủ đề, hình nền, độ mờ, cỡ chữ, hiệu ứng chuyển động               |
-| **Giọng đọc**  | khi nào đọc câu trả lời, giọng, tốc độ, âm lượng, loa, nghe thử                   |
-| **Micro**      | chọn và thử micro, lọc ồn, câu gọi, thời gian chờ, âm báo, phím tắt toàn hệ thống |
-| **AI**         | Chọn Cloud hay Local; API key của LLM trực tuyến; SLM trên máy (tải, thử, xóa)    |
-| **Lịch**       | kết nối Google Calendar, múi giờ, thời lượng mặc định, hỏi trước khi sửa/xóa      |
-| **Tài khoản**  | đăng xuất (máy này hoặc mọi thiết bị), tải dữ liệu, xóa lịch sử, xóa tài khoản    |
-| **Giới thiệu** | phiên bản, kiểm tra kết nối server, đặt lại cài đặt của máy                       |
+| Tab            | Có gì                                                                            |
+| -------------- | -------------------------------------------------------------------------------- |
+| **Chung**      | ngôn ngữ, luôn hiện trên cùng                                                    |
+| **Giao diện**  | sáng/tối, màu chủ đề, hình nền, độ mờ, cỡ chữ, hiệu ứng chuyển động              |
+| **Âm thanh**   | khi nào đọc câu trả lời, giọng, tốc độ, loa; âm báo hiệu: âm lượng, bật/tắt, thử |
+| **Micro**      | chọn và thử micro, lọc ồn, câu gọi, thời gian chờ, phím tắt toàn hệ thống        |
+| **AI**         | Chọn Cloud hay Local; API key của LLM trực tuyến; SLM trên máy (tải, thử, xóa)   |
+| **Lịch**       | kết nối Google Calendar, múi giờ, thời lượng mặc định, hỏi trước khi sửa/xóa     |
+| **Tài khoản**  | đăng xuất (máy này hoặc mọi thiết bị), tải dữ liệu, xóa lịch sử, xóa tài khoản   |
+| **Giới thiệu** | phiên bản, kiểm tra kết nối server, đặt lại cài đặt của máy                      |
 
 Ngôn ngữ, giọng đọc và tab **Lịch** lưu theo tài khoản trên server; phần còn lại lưu trên máy (`src/renderer/src/utils/deviceSettings.ts`). Vài điều cần biết:
 

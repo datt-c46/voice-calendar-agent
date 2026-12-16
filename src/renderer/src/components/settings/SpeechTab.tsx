@@ -12,6 +12,7 @@ import { saveDeviceSettings, SPEAK_MODES, SPEECH_RATE } from '../../utils/device
 import { voiceName, voicesFor } from '../../utils/voices'
 import { Button, OutcomeText, Row, Section, SelectRow, SliderRow } from './controls'
 import { DeviceRow } from './DeviceRow'
+import { SoundSection } from './SoundSection'
 
 interface SpeechTabProps {
   account: AccountControls | null
@@ -64,6 +65,7 @@ export function SpeechTab({ account, voices, onReloadVoices }: SpeechTabProps): 
         />
         <PreviewRow tts={tts} chosen={account?.value.ttsVoiceId ?? null} saving={account?.saving} />
       </Section>
+      <SoundSection />
     </>
   )
 }

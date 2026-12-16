@@ -148,6 +148,12 @@ export const MicIcon = (props: IconProps): React.JSX.Element => (
   </Icon>
 )
 
+export const PlayIcon = (props: IconProps): React.JSX.Element => (
+  <Icon {...props}>
+    <path d="M5 3.2v9.6L12.6 8 5 3.2Z" />
+  </Icon>
+)
+
 /** A window with a column at its left. */
 export const SidebarIcon = (props: IconProps): React.JSX.Element => (
   <Icon {...props}>

@@ -22,6 +22,8 @@ import { AgentExecutionResult } from './hooks/useVoiceActivity'
 import { defaultTtsService } from './services/tts/ttsService'
 import { spokenReply } from './services/tts/responseFormatter'
 import { createMockResponseStream } from './services/streaming'
+import { soundOf } from './sounds/effects'
+import { playSound } from './sounds/player'
 import { isSameEvent } from './utils/agenda'
 import { afterReading, afterSave, eventSave } from './utils/eventSave'
 import { choiceIdsOf, choiceText } from './utils/choices'
@@ -103,6 +105,11 @@ export function App(): React.JSX.Element {
   const shortcutActive = useWindowSettings()
   const wake = useWakePhrase()
   const [messages, setMessages] = useState<ChatMessage[]>([])
+  /** `messages` as they are on screen, for what runs between two renders. */
+  const messagesRef = useRef(messages)
+  useEffect(() => {
+    messagesRef.current = messages
+  }, [messages])
   const [settingsOpen, setSettingsOpen] = useState(false)
   /** The event whose details are open. */
   const [editing, setEditing] = useState<CalendarEventDTO | null>(null)
@@ -382,6 +389,7 @@ export function App(): React.JSX.Element {
         model: response.model
       }
       setMessages((prev) => withAnswer(prev, answer))
+      playSound(soundOf(withAnswer(messagesRef.current, answer).at(-1)?.kind))
       if (changesCalendar(response)) void refreshAgenda()
 
       const code = response.error?.code
@@ -419,6 +427,7 @@ export function App(): React.JSX.Element {
         ...prev,
         { id: nextId('user'), sender: 'user', text, timestamp: formatCurrentTime() }
       ])
+      playSound('sent')
       try {
         const conversationId = threadRef.current.id
         const response = await window.api.executeCommand({
@@ -435,6 +444,7 @@ export function App(): React.JSX.Element {
         }
         if (conversationId && response.error?.code === 'NOT_FOUND') {
           leaveLostThread(conversationId)
+          playSound('problem')
           if (source === 'text' && !choice) setDraft(text) // to be sent again
           return { ...response, message: texts().conversations.gone }
         }
@@ -444,6 +454,7 @@ export function App(): React.JSX.Element {
         if (version !== threadVersion.current) return
         const { code, message } = parseIpcError(err)
         addAssistantMessage(texts().app.sendFailed(message))
+        playSound('problem')
         return {
           success: false,
           intent: 'ERROR',
@@ -485,8 +496,10 @@ export function App(): React.JSX.Element {
       if (version === threadVersion.current) handleAgentResult(response, true, actionId)
       else handleLateResult(response, account)
     } catch (err) {
-      if (version === threadVersion.current)
+      if (version === threadVersion.current) {
         addAssistantMessage(t.app.failed(parseIpcError(err).message))
+        playSound('problem')
+      }
     } finally {
       if (version === threadVersion.current) setIsProcessing(false)
     }
@@ -503,6 +516,7 @@ export function App(): React.JSX.Element {
     const account = accountRef.current
     const save = eventSave(event, patch, await window.api.updateEvent(event.id, patch))
     if (accountRef.current !== account) return
+    playSound('updated')
     setMessages((prev) => withChangedEvents(prev, (shown) => afterSave(shown, save) ?? shown))
     agenda.applySave(save)
     setEditing((open) => (open === event ? null : open))

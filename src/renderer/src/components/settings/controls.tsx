@@ -85,15 +85,17 @@ export function SwitchRow({
   checked,
   disabled,
   onChange,
+  below,
   ...texts
 }: RowTexts & {
   checked: boolean
   disabled?: boolean
   onChange: (checked: boolean) => void
+  below?: ReactNode
 }): React.JSX.Element {
   const id = useId()
   return (
-    <Row {...texts} id={id} labelled>
+    <Row {...texts} id={id} labelled below={below}>
       <input
         id={id}
         type="checkbox"

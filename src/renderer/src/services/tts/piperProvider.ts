@@ -2,6 +2,7 @@ import type { CalendarAgentAPI, PiperSynthesizeResult } from '../../../../shared
 import { getLang, text as texts } from '../../../../shared/i18n'
 import { ITextToSpeechProvider } from './ITextToSpeechProvider'
 import { SpeakOptions, TTSVoice } from './types'
+import { soundsOver } from '../../sounds/player'
 import { routeToSpeaker } from '../../utils/audioOutput'
 import { isGeminiVoice } from '../../utils/voices'
 
@@ -118,6 +119,7 @@ export class PiperTtsProvider implements ITextToSpeechProvider {
           language: getLang(),
           ...(options?.rate !== undefined && options.rate !== 1 ? { rate: options.rate } : {})
         })
+        await soundsOver()
         if (generation !== this.generation) return // stopped while synthesizing
         if (!result?.audioBase64) throw new Error('Piper TTS returned empty audio payload.')
         options?.onVoice?.(result.voiceId)

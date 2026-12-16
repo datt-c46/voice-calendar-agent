@@ -32,13 +32,21 @@ export interface DeviceSettings extends WindowSettings {
   speechRate: number
   /** 0 to 1. */
   speechVolume: number
+  /** What the sounds and the voice are played on. */
   speakerId: string
+  /** How loud the sounds of the app are, 0 to 1. */
+  soundVolume: number
+  /** A sound for each kind of answer. */
+  answerSounds: boolean
+  /** Sounds for what the user does in the app. */
+  touchSounds: boolean
   microphoneId: string
   noiseSuppression: boolean
   autoGain: boolean
   /** Wait for the wake phrase while not listening. */
   wakeEnabled: boolean
   awakeSeconds: (typeof AWAKE_SECONDS)[number]
+  /** Sounds when the microphone starts to listen and when it stops. */
   chimes: boolean
   /** The language model on this computer reads the messages, once it is installed. */
   localLlm: boolean
@@ -64,6 +72,9 @@ export const DEFAULT_DEVICE_SETTINGS: Readonly<DeviceSettings> = {
   speechRate: 1,
   speechVolume: 1,
   speakerId: '',
+  soundVolume: 0.6,
+  answerSounds: true,
+  touchSounds: true,
   microphoneId: '',
   noiseSuppression: true,
   autoGain: true,
@@ -105,6 +116,9 @@ const VALID: { [K in keyof DeviceSettings]: (value: unknown) => boolean } = {
   speechRate: within(SPEECH_RATE.min, SPEECH_RATE.max),
   speechVolume: within(0, 1),
   speakerId: isId,
+  soundVolume: within(0, 1),
+  answerSounds: isBoolean,
+  touchSounds: isBoolean,
   microphoneId: isId,
   noiseSuppression: isBoolean,
   autoGain: isBoolean,

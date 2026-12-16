@@ -1,3 +1,4 @@
+import { soundsOver } from '../../sounds/player'
 import { ITextToSpeechProvider } from './ITextToSpeechProvider'
 import { SpeakOptions, TTSVoice } from './types'
 
@@ -11,6 +12,8 @@ export class WebSpeechTtsProvider implements ITextToSpeechProvider {
   public readonly name = 'Web Speech API (Browser Native)'
 
   private speaking = false
+  /** Bumped by stop(): what still waited for its turn then must not be spoken. */
+  private generation = 0
   private cachedVoices: TTSVoice[] | null = null
 
   public async isAvailable(): Promise<boolean> {
@@ -72,6 +75,9 @@ export class WebSpeechTtsProvider implements ITextToSpeechProvider {
 
     // Ensure any previously playing speech is stopped
     this.stop()
+    const { generation } = this
+    await soundsOver()
+    if (generation !== this.generation) return
 
     return new Promise<void>((resolve, reject) => {
       const utterance = new SpeechSynthesisUtterance(trimmed)
@@ -126,6 +132,7 @@ export class WebSpeechTtsProvider implements ITextToSpeechProvider {
   }
 
   public stop(): void {
+    this.generation++
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel()
     }

@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { after, afterEach, before, describe, it } from 'node:test'
 import { promisify } from 'node:util'
+import { SOUND_NAMES, type SoundName } from '../../src/renderer/src/sounds/effects'
 import { encodeWav } from '../../src/renderer/src/utils/audioEncoder'
 import type { LlmKeysStatus, UserSettings } from '../../src/shared/backend'
 import type { Messages } from '../../src/shared/i18n'
@@ -18,10 +19,11 @@ import { vi } from '../../src/shared/i18n/vi'
 import { PROVIDERS, type LlmProvider } from '../../src/shared/llmProviders'
 import { DEFAULT_WAKE_PHRASES } from '../../src/shared/wakePhrase'
 import { startFakeOllama, type FakeOllama } from '../helpers/fakeOllama'
+import { SOUND_PRINTS, soundPrint } from '../helpers/soundPrint'
 import { startE2EBackend, type E2EBackend } from './backendHarness'
 import { launchApp, type ElectronApp } from './electronApp'
 import { REFUSED_GEMINI_KEY } from './fakeGemini'
-import { button, choose, click, element, field, fill, hasText, pressKey } from './page'
+import { button, choose, click, element, field, fill, hasText, pressKey, settled } from './page'
 
 const APP_DIR = resolve(__dirname, '../..')
 const wakeModel = existsSync(join(APP_DIR, 'resources/stt-vi/encoder.int8.onnx'))
@@ -32,9 +34,14 @@ type Tab = keyof Messages['settings']['tabs']
 const t = vi.settings
 const WINDOW = 'electron.BrowserWindow.getAllWindows()[0]'
 
-/** Notes what the app does with the microphone and the speakers, as `window.sound`. */
+/**
+ * Notes what the app does with the microphone and the speakers, as `window.sound`. `played` has a `name` for the sounds
+ * of the app, the voice has none.
+ */
 const LISTEN_IN = `(() => {
-  const sound = (window.sound = { tracks: [], played: [], notes: 0, volume: null })
+  const sound = (window.sound = { tracks: [], played: [] })
+  const prints = ${JSON.stringify(SOUND_PRINTS)}
+  const printOf = ${soundPrint.toString()}
   const media = navigator.mediaDevices
   const open = media.getUserMedia.bind(media)
   media.getUserMedia = async (constraints) => {
@@ -44,17 +51,18 @@ const LISTEN_IN = `(() => {
   }
   const play = AudioBufferSourceNode.prototype.start
   AudioBufferSourceNode.prototype.start = function (...args) {
-    sound.played.push({ seconds: this.buffer.duration, speaker: this.context.sinkId })
+    sound.played.push({
+      name: prints[printOf(this.buffer.getChannelData(0))],
+      seconds: this.buffer.duration,
+      speaker: this.context.sinkId,
+      volume: volumes.get(this)?.gain?.value
+    })
     return play.apply(this, args)
   }
-  const note = OscillatorNode.prototype.start
-  OscillatorNode.prototype.start = function (...args) {
-    sound.notes++
-    return note.apply(this, args)
-  }
+  const volumes = new WeakMap()
   const connect = AudioNode.prototype.connect
   AudioNode.prototype.connect = function (to, ...rest) {
-    if (this instanceof GainNode && to === this.context.destination) sound.volume = this.gain.value
+    volumes.set(this, to)
     return connect.call(this, to, ...rest)
   }
 })()`
@@ -149,6 +157,14 @@ describe('settings (GUI)', { skip: hasDisplay ? false : 'no display', timeout: 3
   const confirm = (name: string): Promise<void> => press(name, '.settings-confirm')
   const inMain = <T>(expression: string): Promise<T> => app.inMain<T>(expression)
   const status = `${element('.vad-status')}.innerText`
+  /** The sounds of the app since the last look, without those of the clicks that lead from one check to the next. */
+  const soundsPlayed = (...names: SoundName[]): string =>
+    `window.sound.played.map(one => one.name).filter(name => name && !['tap', 'on', 'off'].includes(name)).join() === ${JSON.stringify(names.join())}`
+  /** Waits for what is still playing, as a click is not heard over another sound; the longest takes 0.6 s. */
+  const forgetSounds = async (): Promise<void> => {
+    await app.evaluate('new Promise(done => setTimeout(done, 700))')
+    await app.evaluate('void (window.sound.played.length = 0)')
+  }
 
   const ask = async (text: string): Promise<{ text: string; intent: string }> => {
     const answers = `document.querySelectorAll('.chat-message.assistant .intent-tag').length`
@@ -307,13 +323,14 @@ describe('settings (GUI)', { skip: hasDisplay ? false : 'no display', timeout: 3
   it('speech: voice, speed, volume and speaker, heard in the preview', async () => {
     await open('speech')
     const preview = async (): Promise<{ seconds: number; speaker: string; volume: number }> => {
-      await app.evaluate('window.sound.played.length = 0')
+      const voice = 'window.sound.played.find(one => !one.name)'
+      await forgetSounds()
       await press(t.speech.preview)
-      await app.waitFor('window.sound.played.length > 0', 'the preview')
+      await app.waitFor(voice, 'the preview')
       await app.waitFor(button(t.speech.stopPreview), 'a button to stop it')
       await press(t.speech.stopPreview)
       await app.waitFor(button(t.speech.preview), 'stopped')
-      return app.evaluate('({ ...window.sound.played[0], volume: window.sound.volume })')
+      return app.evaluate(voice)
     }
     const normal = await preview()
     assert.equal(normal.volume, 1)
@@ -339,6 +356,57 @@ describe('settings (GUI)', { skip: hasDisplay ? false : 'no display', timeout: 3
     await open('general')
     await open('speech')
     await app.waitFor(button(t.speech.preview), 'leaving the tab ended it')
+  })
+
+  it('speech: a sound for each thing, how loud, which ones, and each to listen to', async () => {
+    const { sounds } = t.speech
+    const last = 'window.sound.played.at(-1)'
+    const listen = async (name: SoundName): Promise<void> => {
+      await press(sounds.listen(sounds.names[name]))
+      await app.waitFor(`${last}?.name === '${name}'`, `the sound ${name}`)
+    }
+    await open('speech')
+    for (const name of SOUND_NAMES) await listen(name)
+    assert.equal((await app.evaluate<{ volume: number }>(last)).volume.toFixed(2), '0.60')
+    await app.evaluate(`${field(sounds.volume)}.focus()`)
+    await pressKey(app, 'End')
+    await listen('created')
+    assert.equal((await app.evaluate<{ volume: number }>(last)).volume, 1)
+
+    // What happens in the chat is heard, and so is what is pressed.
+    await close()
+    await forgetSounds()
+    await app.clickButton(vi.header.settings)
+    await app.waitFor(`${last}?.name === 'tap'`, 'a button')
+    await close()
+    await forgetSounds()
+    await ask('Đặt lịch họp nhóm lúc 9 giờ sáng mai')
+    await app.waitFor(soundsPlayed('sent', 'created'), 'a new event')
+    await forgetSounds()
+    await ask('Xóa lịch họp nhóm')
+    await app.waitFor(soundsPlayed('sent', 'question'), 'a question')
+    await forgetSounds()
+    await app.clickButton(vi.chat.confirm)
+    await app.waitFor(soundsPlayed('deleted'), 'the event is gone')
+
+    // A group that is off is silent, but can still be listened to.
+    await open('speech')
+    await click(app, field(sounds.groups.answerSounds), 'no answers')
+    await click(app, field(sounds.groups.touchSounds), 'no touches')
+    await listen('created')
+    await close()
+    await forgetSounds()
+    await ask('Ngày mai tôi có lịch gì?')
+    await settled(app)
+    assert.deepEqual(
+      await app.evaluate('window.sound.played.filter(one => one.name).map(one => one.name)'),
+      []
+    )
+    await open('speech')
+    await click(app, field(sounds.groups.answerSounds), 'answers')
+    await click(app, field(sounds.groups.touchSounds), 'touches')
+    await app.waitFor(`${last}?.name === 'on'`, 'a switch')
+    await close()
   })
 
   it('microphone: device, processing and level', async () => {
@@ -401,12 +469,16 @@ describe('settings (GUI)', { skip: hasDisplay ? false : 'no display', timeout: 3
       hears(0)
       for (const chimes of [true, false]) {
         await open('microphone')
-        if (chimes) await click(app, field(t.microphone.wake), 'wake')
-        else await click(app, field(t.microphone.chimes), 'chimes')
-        await choose(app, field(t.microphone.awake), '15')
+        if (chimes) {
+          await click(app, field(t.microphone.wake), 'wake')
+          await choose(app, field(t.microphone.awake), '15')
+        } else {
+          await open('speech')
+          await click(app, field(t.speech.sounds.groups.chimes), 'chimes')
+        }
         await close()
         await app.waitFor(`${status}.includes(${JSON.stringify(waiting)})`, 'waiting')
-        await app.evaluate('window.sound.notes = 0')
+        await forgetSounds()
         await app.clickButton(vi.mic.start)
         await app.waitFor(
           `${status}.includes(${JSON.stringify(vi.voice.awake(vi.duration(15))[1])})`,
@@ -415,9 +487,11 @@ describe('settings (GUI)', { skip: hasDisplay ? false : 'no display', timeout: 3
         const startedAt = Date.now()
         await app.waitFor(`${status}.includes(${JSON.stringify(waiting)})`, 'waiting', 40_000)
         assert.ok(Date.now() - startedAt > 12_000, 'not before the time is over')
-        // Two notes when it starts to listen, two when it goes back to waiting.
-        await app.waitFor(`window.sound.notes === ${chimes ? 4 : 0}`, 'the chimes')
+        const heard: SoundName[] = chimes ? ['listening', 'waiting'] : []
+        await app.waitFor(soundsPlayed(...heard), 'the sounds of the microphone')
       }
+      await open('speech')
+      await click(app, field(t.speech.sounds.groups.chimes), 'chimes')
       await open('microphone')
       await click(app, field(t.microphone.wake), 'wake')
       await close()

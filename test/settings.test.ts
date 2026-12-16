@@ -68,6 +68,8 @@ describe('settings of this machine', () => {
       speechRate: 9,
       speechVolume: '1',
       speakerId: 7,
+      soundVolume: 60,
+      touchSounds: 1,
       shortcut: 'F1',
       awakeSeconds: 31,
       wakeEnabled: 'on',

@@ -1,11 +1,12 @@
-/** Speed, volume and speaker of the answers read aloud, against stand-ins for the browser's audio. */
+/** The answers read aloud and the sounds of the app, against stand-ins for the browser's audio. */
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, it } from 'node:test'
 import type { PiperSynthesizeRequest } from '../src/shared/ipc'
 import { PiperTtsProvider } from '../src/renderer/src/services/tts/piperProvider'
 import { TextToSpeechService } from '../src/renderer/src/services/tts/ttsService'
-import { playChime } from '../src/renderer/src/utils/chime'
+import { playSound, previewSound, soundsOver } from '../src/renderer/src/sounds/player'
 import { saveDeviceSettings } from '../src/renderer/src/utils/deviceSettings'
+import { SOUND_PRINTS, soundPrint } from './helpers/soundPrint'
 
 const globals = globalThis as Record<string, unknown>
 const SAVED = ['window', 'AudioContext', 'Audio', 'URL'].map((key) => [key, globals[key]] as const)
@@ -16,6 +17,11 @@ let played: string[]
 let asked: PiperSynthesizeRequest[]
 let voiceId: string
 let unplugged: Set<string>
+/** The sounds of the app, and when each started, in seconds on the clock of the output. */
+let sounds: { name: string; at: number; volume: number; speaker: string }[]
+let cut: number
+/** Closes the output that the sounds of the app go to. */
+let closeOutput: () => void
 /** Playback ends by itself; false: it goes on until it is stopped. */
 let ends: boolean
 
@@ -30,45 +36,54 @@ class Player {
 
 class FakeContext extends Player {
   state = 'running'
-  currentTime = 0
+  sampleRate = 48_000
+  private readonly opened = performance.now()
+  get currentTime(): number {
+    return (performance.now() - this.opened) / 1000
+  }
   destination = {}
   async decodeAudioData(): Promise<object> {
     return {}
   }
-  close = (): Promise<void> => Promise.resolve()
+  suspend = async (): Promise<void> => void (this.state = 'suspended')
+  resume = async (): Promise<void> => void (this.state = 'running')
   createGain(): object {
-    const gain = {
-      value: 1,
-      setValueAtTime: () => undefined,
-      exponentialRampToValueAtTime: () => undefined
-    }
-    const node = { gain, connect: (next: object) => next }
-    this.lastGain = gain
-    return node
+    this.lastGain = { value: 1 }
+    return { gain: this.lastGain, connect: (next: object) => next }
   }
   lastGain = { value: 1 }
+  createBuffer(_channels: number, length: number, rate: number): object {
+    const buffer = { duration: length / rate, name: '' }
+    return Object.assign(buffer, {
+      copyToChannel: (samples: Float32Array) => {
+        buffer.name = SOUND_PRINTS[soundPrint(samples)]
+      }
+    })
+  }
   createBufferSource(): object {
     const source = {
-      buffer: null,
+      buffer: null as { name?: string; duration: number } | null,
       onended: null as (() => void) | null,
       connect: () => undefined,
-      start: () => {
-        played.push(`web audio, volume ${this.lastGain.value}, speaker "${this.sinkId}"`)
+      start: (at: number) => {
+        const { value: volume } = this.lastGain
+        const name = source.buffer?.name
+        if (name) {
+          closeOutput = () => void (this.state = 'closed')
+          sounds.push({ name, at, volume, speaker: this.sinkId })
+          const over = at + source.buffer!.duration - this.currentTime
+          setTimeout(() => source.onended?.(), over * 1000)
+          return
+        }
+        played.push(`web audio, volume ${volume}, speaker "${this.sinkId}"`)
         if (ends) setImmediate(() => source.onended?.())
       },
-      stop: () => setImmediate(() => source.onended?.())
+      stop: () => {
+        if (source.buffer?.name) cut++
+        else setImmediate(() => source.onended?.())
+      }
     }
     return source
-  }
-  createOscillator(): object {
-    const node = {
-      frequency: { value: 0 },
-      connect: (next: object) => next,
-      start: () => {},
-      stop: () => {}
-    }
-    played.push(`note, speaker "${this.sinkId}"`)
-    return node
   }
 }
 
@@ -100,6 +115,8 @@ class FakeAudio extends Player {
 
 beforeEach(() => {
   played = []
+  sounds = []
+  cut = 0
   asked = []
   voiceId = PIPER
   unplugged = new Set()
@@ -188,14 +205,104 @@ describe('sound of the answers', () => {
   })
 })
 
-describe('chime', () => {
-  it('plays two notes on the chosen speaker, unless it was turned off', async () => {
-    saveDeviceSettings({ speakerId: 'usb' })
-    await playChime('wake')
-    assert.deepEqual(played, ['note, speaker "usb"', 'note, speaker "usb"'])
-    played = []
+describe('sounds of the app', () => {
+  const names = (): string[] => sounds.map(({ name }) => name)
+  const soon = (): Promise<void> => new Promise((done) => setTimeout(done, 5))
+
+  afterEach(soundsOver)
+
+  it('come from the chosen speaker, as loud as chosen', async () => {
+    saveDeviceSettings({ speakerId: 'usb', soundVolume: 0.3 })
+    playSound('created')
+    await soon()
+    assert.deepEqual(
+      sounds.map(({ name, volume, speaker }) => ({ name, volume, speaker })),
+      [{ name: 'created', volume: 0.3, speaker: 'usb' }]
+    )
+  })
+
+  it('are turned off by group, or all of them by the volume', async () => {
+    saveDeviceSettings({ answerSounds: false })
+    playSound('created')
+    playSound('problem')
     saveDeviceSettings({ chimes: false })
-    await playChime('sleep')
-    assert.deepEqual(played, [])
+    playSound('listening')
+    await soon()
+    assert.deepEqual(names(), [])
+    playSound('sent')
+    await soon()
+    assert.deepEqual(names(), ['sent'])
+    await soundsOver()
+    saveDeviceSettings({ answerSounds: true, chimes: true, soundVolume: 0 })
+    playSound('created')
+    previewSound('created')
+    await soon()
+    assert.deepEqual(names(), ['sent'])
+  })
+
+  it('wait for each other, but a touch does not wait', async () => {
+    playSound('sent')
+    playSound('tap')
+    playSound('created')
+    playSound('on')
+    await soon()
+    assert.deepEqual(names(), ['sent', 'created'])
+    assert.ok(sounds[1].at - sounds[0].at > 0.16, 'after the 160 ms of the first one')
+    assert.ok(sounds[1].at - sounds[0].at < 0.25)
+  })
+
+  it('do not pile up', async () => {
+    for (let i = 0; i < 20; i++) playSound('created')
+    await soon()
+    assert.ok(sounds.length <= 4, `${sounds.length} sounds`)
+    const started = Date.now()
+    await soundsOver()
+    assert.ok(Date.now() - started < 2500)
+  })
+
+  it('can be listened to at once and one after another, even when they are off', async () => {
+    saveDeviceSettings({ answerSounds: false })
+    previewSound('created')
+    await soon()
+    previewSound('deleted')
+    playSound('tap')
+    await soon()
+    assert.deepEqual(names(), ['created', 'deleted'])
+    assert.ok(sounds[1].at - sounds[0].at < 0.1, 'it does not wait for the one before')
+    assert.equal(cut, 1, 'which is stopped')
+  })
+
+  it('are over before the voice starts, and a voice stopped meanwhile stays silent', async () => {
+    playSound('created')
+    const asked = performance.now()
+    await new PiperTtsProvider().speak('Đã tạo lịch.')
+    assert.equal(played.length, 1)
+    assert.ok(performance.now() - asked > 500, 'the sound takes 550 ms')
+
+    playSound('reply')
+    const provider = new PiperTtsProvider()
+    const stopped = provider.speak('Không cần nữa.')
+    await soon()
+    provider.stop()
+    await stopped
+    assert.equal(played.length, 1)
+  })
+
+  it('do no harm without an audio output', async () => {
+    playSound('reply')
+    await soon()
+    await soundsOver()
+    closeOutput()
+    globals.AudioContext = undefined
+    playSound('reply')
+    const started = Date.now()
+    await soundsOver()
+    assert.ok(Date.now() - started < 50, 'nothing to wait for')
+    assert.deepEqual(names(), ['reply'])
+
+    globals.AudioContext = FakeContext
+    playSound('created')
+    await soon()
+    assert.deepEqual(names(), ['reply', 'created'], 'and sounds again once there is one')
   })
 })

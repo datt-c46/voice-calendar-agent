@@ -133,12 +133,6 @@ function WakeSection({
           if (awakeSeconds) saveDeviceSettings({ awakeSeconds })
         }}
       />
-      <SwitchRow
-        label={t.chimes}
-        checked={device.chimes}
-        disabled={!waits}
-        onChange={(chimes) => saveDeviceSettings({ chimes })}
-      />
       {windowControls && (
         <SelectRow
           label={t.shortcut}

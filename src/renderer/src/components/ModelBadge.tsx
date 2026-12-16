@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ModelInUse } from '../../../shared/backend'
 import type { Messages } from '../../../shared/i18n'
 import { useText } from '../hooks/useText'
+import { playSound } from '../sounds/player'
 import { isSameModel, type AnsweringModel } from '../utils/answeringModel'
 import { ChatIcon, CloudIcon, ComputerIcon } from './icons'
 import './model-badge.css'
@@ -51,6 +52,7 @@ export function ModelBadge({
 
   useEffect(() => {
     if (!switched) return undefined
+    playSound(switched.kind === 'none' ? 'off' : switched.kind)
     const timer = setTimeout(() => setSwitched(null), NOTICE_MS)
     return () => clearTimeout(timer)
   }, [switched])

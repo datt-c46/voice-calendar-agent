@@ -439,7 +439,7 @@ export const zh: Messages = {
     tabs: {
       general: '通用',
       appearance: '外观',
-      speech: '朗读',
+      speech: '声音',
       microphone: '麦克风',
       ai: 'AI 模型',
       calendar: '日历',
@@ -543,7 +543,34 @@ export const zh: Messages = {
       sample: '你好，我会用这个声音为您朗读日程。',
       otherVoice: '所选语音暂时无法使用，服务器改用了其他语音。',
       systemVoice: '服务器没有语音，应用改用系统语音。',
-      previewFailed: (reason: string): string => `无法试听：${reason}`
+      previewFailed: (reason: string): string => `无法试听：${reason}`,
+      sounds: {
+        title: '提示音',
+        about: '每件事都有自己的声音，不用看屏幕也能知道。点击名称即可试听。',
+        volume: '提示音音量',
+        groups: {
+          answerSounds: '助理回答时',
+          touchSounds: '您操作时',
+          chimes: '麦克风开始和停止收听时'
+        },
+        listen: (name: string): string => `试听：${name}`,
+        names: {
+          reply: '回答',
+          created: '已创建日程',
+          updated: '已修改日程',
+          deleted: '已删除日程',
+          question: '向您提问',
+          problem: '无法完成',
+          sent: '发送消息',
+          tap: '按钮',
+          on: '开启',
+          off: '关闭',
+          cloud: '切换到云端',
+          local: '切换到本地',
+          listening: '开始收听',
+          waiting: '停止收听'
+        }
+      }
     },
     microphone: {
       input: '录音设备',
@@ -570,7 +597,6 @@ export const zh: Messages = {
       },
       awake: '静默多久后停止聆听',
       awakeHint: '之后助手会重新等待唤醒词。',
-      chimes: '被唤醒和恢复等待时播放提示音',
       shortcut: '全局快捷键',
       shortcutHint: '开始或停止聆听，在其他应用中也有效。',
       shortcutNone: '不使用',

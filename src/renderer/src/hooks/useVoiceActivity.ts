@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { MicVAD, RealTimeVADOptions } from '@ricky0123/vad-web'
 import { useMicrophone } from './useMicrophone'
 import { float32ToWavBase64 } from '../utils/audioEncoder'
+import { playSound } from '../sounds/player'
 import { defaultTtsService } from '../services/tts/ttsService'
 import { spokenReply } from '../services/tts/responseFormatter'
 import { createMockResponseStream } from '../services/streaming'
@@ -11,7 +12,6 @@ import { parseIpcError } from '../../../shared/errors'
 import { getLang, text } from '../../../shared/i18n'
 import { vadAssetBaseUrl } from '../utils/vadAssets'
 import { stateAfterPlayback } from '../utils/voiceState'
-import { playChime } from '../utils/chime'
 import { commandWords, readHeardSpeech } from '../utils/heardSpeech'
 import { IdleClock } from '../utils/idleClock'
 import { deviceSettings } from '../utils/deviceSettings'
@@ -175,6 +175,7 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
     }
 
     defaultLatencyTracker.recordCancel('User stopped microphone')
+    if (vadRef.current && modeRef.current === 'awake') playSound('waiting')
     listenVersion.current++
     isProcessingRef.current = false
     inSpeechRef.current = false
@@ -193,7 +194,7 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
     idleClock.current.restart(Date.now())
     setError(null)
     setVadState('listening')
-    void playChime('wake')
+    playSound('listening')
   }, [])
 
   // Wake phrase mode: after a while without an understood command, wait for the phrase again.
@@ -212,7 +213,7 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
       setIsSpeechDetected(false)
       setError(null)
       setVadState('asleep')
-      void playChime('sleep')
+      playSound('waiting')
       console.log('[Wake] No command for a while: waiting for the wake phrase again')
     }, 500)
     return () => window.clearInterval(timer)
@@ -555,6 +556,7 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
               defaultLatencyTracker.recordError('STT', errMsg)
               setError(errMsg)
               setVadState('error')
+              playSound('problem')
             } finally {
               if (isCurrent()) isProcessingRef.current = false
             }
@@ -609,6 +611,7 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
         vadRef.current = vadInstance
         idleClock.current.restart(Date.now())
         setVadState(mode === 'asleep' ? 'asleep' : 'listening')
+        if (mode === 'awake') playSound('listening')
       } catch (err: unknown) {
         if (!isCurrent()) return
         await destroyVad()
