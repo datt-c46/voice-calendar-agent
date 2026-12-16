@@ -1,32 +1,65 @@
 import type {
+  AgentCommandInput,
   CalendarEventDTO,
   CalendarStatusDTO,
+  ConversationTitle,
+  DevicePromptInput,
   TokenResponse,
   TtsVoice
 } from '../../shared/backend'
 import { describeError } from '../../shared/errors'
+import { getLang, isLang, setLang, text } from '../../shared/i18n'
 import type {
   AgentCommandResult,
+  AppInfoDTO,
+  AppPreferences,
   AuthStatusDTO,
   CalendarAgentAPI,
+  LocalSpeechStatusDTO,
   PiperStatusDTO,
   PiperSynthesizeResult,
   PiperVoiceModelInfo,
+  ServerCheckDTO,
   STTResult,
-  STTStatusDTO
+  STTStatusDTO,
+  WindowSettings,
+  WindowSettingsResult
 } from '../../shared/ipc'
 import type { BackendApi } from './api'
 import type { BackendClient } from './backend-client'
 import type { BackendConfig } from './config'
-import { ApiError } from './http'
+import { LOCAL_MODEL, type LocalLlm } from '../llm/localLlm'
+import type { LocalSpeech } from '../speech/localSpeech'
+import { eventId, eventPatch } from './event-input'
+import { ApiError, readJson, send } from './http'
 import { LoginError } from './login'
-import { conversationId, pageCursor, settingsPatch } from './preference-input'
+import {
+  apiKey,
+  conversationId,
+  conversationIds,
+  llmKeyChange,
+  llmProvider,
+  pageCursor,
+  settingsPatch,
+  windowSettings
+} from './preference-input'
+import { cleanWakePhrase } from '../../shared/wakePhrase'
 
-/** Every `window.api` method except the event subscription; arguments come from the renderer and are untrusted. */
+/** Every `window.api` method except the event subscriptions; arguments come from the renderer and are untrusted. */
 export type IpcHandlers = {
-  [K in Exclude<keyof CalendarAgentAPI, 'onAuthChanged'>]: (
+  [K in Exclude<keyof CalendarAgentAPI, 'onAuthChanged' | 'onShortcut'>]: (
     arg?: unknown
   ) => ReturnType<CalendarAgentAPI[K]>
+}
+
+/** What the handlers need from Electron itself (see src/main/desktop.ts). */
+export interface Desktop {
+  info: Omit<AppInfoDTO, 'serverUrl'>
+  applyWindowSettings(settings: WindowSettings): WindowSettingsResult
+  /** Brings the window to the front, also when it is minimized. */
+  showWindow(): void
+  /** Asks the user where to save the file; false when they cancelled. */
+  saveFile(suggestedName: string, content: string): Promise<boolean>
 }
 
 export interface HandlerDeps {
@@ -34,14 +67,23 @@ export interface HandlerDeps {
   api: BackendApi
   config: BackendConfig
   signInWithGoogle(signal: AbortSignal): Promise<TokenResponse>
+  /** The on-device speech model. */
+  localSpeech: LocalSpeech
+  /** The language model on this computer. */
+  localLlm: LocalLlm
+  desktop: Desktop
   now?: () => number
   log?: (message: string, error?: unknown) => void
 }
 
-const MAX_COMMAND_CHARS = 2000
+/** A pasted email or article to work on fits in; the server takes no more either. */
+const MAX_COMMAND_CHARS = 8000
 /** ~10 MB of audio once decoded (server MAX_AUDIO_BYTES). */
 const MAX_AUDIO_BASE64_CHARS = 14_000_000
+/** 10 minutes of 16 kHz audio. */
+const MAX_LOCAL_SAMPLES = 9_600_000
 const VOICES_TTL_MS = 5 * 60_000
+const SERVER_CHECK_TIMEOUT_MS = 5_000
 const ACTION_ID = /^[A-Za-z0-9-]{1,64}$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** `AgentChoiceDTO.id`: question id + option number or "cancel". */
@@ -78,7 +120,7 @@ export function ipcError(error: unknown): Error {
 }
 
 function failure(code: string, message: string): AgentCommandResult {
-  return { success: false, intent: 'ERROR', language: 'vi', message, error: { code } }
+  return { success: false, intent: 'ERROR', language: getLang(), message, error: { code } }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -91,13 +133,16 @@ function optionalString(value: unknown, max: number): string | undefined {
     : undefined
 }
 
-function toLanguage(value: unknown): 'vi' | 'en' | 'auto' | undefined {
-  if (typeof value !== 'string') return undefined
-  const v = value.toLowerCase()
-  if (v === 'auto') return 'auto'
-  if (v.startsWith('vi')) return 'vi'
-  if (v.startsWith('en')) return 'en'
-  return undefined
+const MAX_WAKE_PHRASE_CHARS = 60
+
+function preferences(value: unknown): AppPreferences {
+  const language = isRecord(value) ? value['language'] : undefined
+  const phrase = isRecord(value)
+    ? optionalString(value['wakePhrase'], MAX_WAKE_PHRASE_CHARS)
+    : undefined
+  if (!isLang(language) || !phrase)
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid preferences')
+  return { language, wakePhrase: cleanWakePhrase(phrase) }
 }
 
 const toPiperVoice = (v: TtsVoice): PiperVoiceModelInfo => ({
@@ -191,12 +236,63 @@ export function createIpcHandlers(deps: HandlerDeps): IpcHandlers {
     return list
   }
 
+  async function checkServer(): Promise<ServerCheckDTO> {
+    const startedAt = now()
+    try {
+      const res = await send(fetch, `${config.baseUrl}/health`, {
+        method: 'GET',
+        timeoutMs: SERVER_CHECK_TIMEOUT_MS
+      })
+      await readJson(res) // another program on that address hardly answers with JSON
+      return { reachable: true, latencyMs: Math.max(0, now() - startedAt) }
+    } catch (error) {
+      return {
+        reachable: false,
+        code: error instanceof ApiError ? error.code : 'BACKEND_UNREACHABLE'
+      }
+    }
+  }
+
   async function guard<T>(fn: () => Promise<T>): Promise<T> {
     try {
       return await fn()
     } catch (error) {
       throw ipcError(error)
     }
+  }
+
+  /**
+   * Has the model on this computer read the message. Once the user chose it, the message never goes to an online one:
+   * a model that cannot answer gives null, and the server falls back to its built-in sentences. Only without a model
+   * at all (it is still being downloaded, or was deleted) the choice means nothing yet.
+   */
+  async function deviceAnswer(
+    message: DevicePromptInput
+  ): Promise<Pick<AgentCommandInput, 'deviceAnswer' | 'deviceModel'>> {
+    const deviceModel = LOCAL_MODEL.name
+    try {
+      const { request, chat } = await api.agent.devicePrompt({ ...message, deviceModel })
+      if (!request) return { deviceAnswer: null, deviceModel }
+      const result = await deps.localLlm.ask(request)
+      if (!result.installed) return {}
+      const { answer } = result
+      if (!chat || answer?.['intent'] !== 'CHAT') return { deviceAnswer: answer, deviceModel }
+      // No command: now the model is asked for what it has to say.
+      const reply = await deps.localLlm.talk(chat.messages)
+      return { deviceAnswer: reply === null ? answer : { ...answer, reply }, deviceModel }
+    } catch (error) {
+      deps.log?.('[llm] the server gave no request', error)
+      return { deviceAnswer: null, deviceModel }
+    }
+  }
+
+  /** Has the model on this computer name the conversations, as long as nothing more urgent needs it. */
+  async function titlesOnDevice(ids: string[]): Promise<ConversationTitle[] | null> {
+    const { request } = await api.history.titlesPrompt(ids)
+    if (!request) return (await api.history.titles(ids, null)).items
+    const result = await deps.localLlm.ask(request, { yields: true })
+    if (result.installed && result.interrupted) return null
+    return (await api.history.titles(ids, result.installed ? result.answer : undefined)).items
   }
 
   async function runAgent(fn: () => Promise<AgentCommandResult>): Promise<AgentCommandResult> {
@@ -212,61 +308,140 @@ export function createIpcHandlers(deps: HandlerDeps): IpcHandlers {
     listConversations: (arg) => guard(() => api.history.list(pageCursor(arg))),
     listConversationMessages: (arg) =>
       guard(() => {
-        if (!isRecord(arg)) throw new ApiError(400, 'VALIDATION_ERROR', 'Thiếu mã hội thoại.')
+        if (!isRecord(arg)) throw new ApiError(400, 'VALIDATION_ERROR', 'Missing conversation id')
         return api.history.messages(conversationId(arg.id), pageCursor(arg.cursor))
       }),
     deleteConversation: (arg) => guard(() => api.history.remove(conversationId(arg))),
+    deleteAllConversations: () => guard(() => api.history.removeAll()),
+    nameConversations: (arg) =>
+      guard(async () => {
+        const { ids, useLocalLlm } = isRecord(arg) ? arg : {}
+        const named = conversationIds(ids)
+        if (useLocalLlm === true) return titlesOnDevice(named)
+        return (await api.history.titles(named)).items
+      }),
     getUserSettings: () => guard(async () => (await api.me.get()).settings),
     updateUserSettings: (arg) =>
       guard(async () => {
         const patch = settingsPatch(arg)
         const user = client.user
-        if (!user) throw new ApiError(401, 'UNAUTHORIZED', 'Chưa đăng nhập.')
+        if (!user) throw new ApiError(401, 'UNAUTHORIZED', 'Not signed in')
         if (typeof patch.ttsVoiceId === 'string') {
           const list = await voices()
-          if (!list.items.some((v) => v.id === patch.ttsVoiceId && /^vi(?:[-_]|$)/i.test(v.lang))) {
-            throw new ApiError(400, 'VALIDATION_ERROR', 'Giọng tiếng Việt này không khả dụng.')
-          }
+          if (!list.items.some((v) => v.id === patch.ttsVoiceId))
+            throw new ApiError(400, 'VALIDATION_ERROR', 'This voice is not available')
           if (client.user?.id !== user.id)
-            throw new ApiError(401, 'UNAUTHORIZED', 'Phiên đã thay đổi.')
+            throw new ApiError(401, 'UNAUTHORIZED', 'The session changed')
         }
         const result = await api.me.updateSettings(patch)
         if ('ttsVoiceId' in patch) voicesCache = null
         return result.settings
       }),
+    getLlmKeys: () => guard(() => api.me.llmKeys()),
+    saveLlmKey: (arg) =>
+      guard(async () => {
+        const { provider, apiKey: key } = isRecord(arg) ? arg : {}
+        const status = await api.me.saveLlmKey(llmProvider(provider), apiKey(key))
+        voicesCache = null // Gemini's voices come and go with its key
+        return status
+      }),
+    changeLlmKey: (arg) =>
+      guard(() => {
+        const { provider, change } = isRecord(arg) ? arg : {}
+        return api.me.changeLlmKey(llmProvider(provider), llmKeyChange(change))
+      }),
+    removeLlmKey: (arg) =>
+      guard(async () => {
+        const status = await api.me.removeLlmKey(llmProvider(arg))
+        voicesCache = null
+        return status
+      }),
+    testLlmKey: (arg) => guard(async () => (await api.me.testLlmKey(llmProvider(arg))).result),
+    getLocalLlm: () => deps.localLlm.status(),
+    downloadLocalLlm: () => guard(() => deps.localLlm.download()),
+    cancelLocalLlmDownload: () => guard(() => deps.localLlm.cancelDownload()),
+    removeLocalLlm: () => guard(() => deps.localLlm.remove()),
+    testLocalLlm: () => deps.localLlm.test(text().localLlmTest),
+    keepLocalLlmReady: (arg) => deps.localLlm.keepReady(arg === true),
+    applyWindowSettings: (arg) =>
+      guard(async () => deps.desktop.applyWindowSettings(windowSettings(arg))),
+    showWindow: () => guard(async () => deps.desktop.showWindow()),
+    getAppInfo: async () => ({ ...deps.desktop.info, serverUrl: config.baseUrl }),
+    checkServer: () => checkServer(),
+    exportData: () =>
+      guard(async () => {
+        const data = await api.me.exportData()
+        const day = new Date(now()).toISOString().slice(0, 10)
+        return deps.desktop.saveFile(
+          `voice-calendar-${day}.json`,
+          JSON.stringify(data, null, 2) + '\n'
+        )
+      }),
+    signOutEverywhere: () =>
+      guard(async () => {
+        await api.auth.logoutAll()
+        await client.signOut()
+        return signedOut()
+      }),
+    deleteAccount: () =>
+      guard(async () => {
+        await api.me.remove()
+        await client.signOut()
+        return signedOut()
+      }),
+    setPreferences: (arg) =>
+      guard(async () => {
+        const { language, wakePhrase } = preferences(arg)
+        setLang(language)
+        deps.localSpeech.use(language, wakePhrase)
+        return { available: deps.localSpeech.isAvailable() }
+      }),
+    checkWakePhrase: (arg) =>
+      guard(async () => {
+        const { language, wakePhrase } = preferences(arg)
+        return deps.localSpeech.check(language, wakePhrase)
+      }),
     async executeCommand(arg) {
       if (!isRecord(arg) || typeof arg['text'] !== 'string') {
-        return failure('VALIDATION_ERROR', 'Dữ liệu yêu cầu không hợp lệ.')
+        return failure('VALIDATION_ERROR', describeError('VALIDATION_ERROR'))
       }
-      const text = arg['text'].trim()
-      if (text === '') return failure('VALIDATION_ERROR', 'Câu lệnh trống.')
-      if (text.length > MAX_COMMAND_CHARS) {
-        return failure('PAYLOAD_TOO_LARGE', `Câu lệnh dài quá ${MAX_COMMAND_CHARS} ký tự.`)
+      const command = arg['text'].trim()
+      if (command === '') return failure('VALIDATION_ERROR', text().commandEmpty)
+      if (command.length > MAX_COMMAND_CHARS) {
+        return failure('PAYLOAD_TOO_LARGE', text().commandTooLong(MAX_COMMAND_CHARS))
       }
       const conversationId = optionalString(arg['conversationId'], 64)
       const timeZone = optionalString(arg['timeZone'], 64)
       const source = arg['source'] === 'voice' ? 'voice' : 'text'
       const choice = choiceIds(arg['choice'])
-      return runAgent(() =>
+      const language = arg['language']
+      const context: Omit<DevicePromptInput, 'text'> = {
+        ...(isLang(language) ? { language } : {}),
+        ...(conversationId && UUID.test(conversationId) ? { conversationId } : {}),
+        ...(timeZone ? { timeZone } : {})
+      }
+      // A clicked button says it all.
+      const local = arg['useLocalLlm'] === true && !choice
+      return runAgent(async () =>
         api.agent.command({
-          text,
+          text: command,
           source,
-          ...(conversationId && UUID.test(conversationId) ? { conversationId } : {}),
-          ...(timeZone ? { timeZone } : {}),
-          ...(choice ? { choice } : {})
+          ...context,
+          ...(choice ? { choice } : {}),
+          ...(local ? await deviceAnswer({ text: command, ...context }) : {})
         })
       )
     },
 
     async confirmAction(arg) {
       if (typeof arg !== 'string' || !ACTION_ID.test(arg))
-        return failure('VALIDATION_ERROR', 'Mã thao tác không hợp lệ.')
+        return failure('VALIDATION_ERROR', describeError('VALIDATION_ERROR'))
       return runAgent(() => api.agent.confirm(arg))
     },
 
     async rejectAction(arg) {
       if (typeof arg !== 'string' || !ACTION_ID.test(arg))
-        return failure('VALIDATION_ERROR', 'Mã thao tác không hợp lệ.')
+        return failure('VALIDATION_ERROR', describeError('VALIDATION_ERROR'))
       return runAgent(() => api.agent.reject(arg))
     },
 
@@ -287,6 +462,12 @@ export function createIpcHandlers(deps: HandlerDeps): IpcHandlers {
           ...(maxResults && maxResults >= 1 && maxResults <= 250 ? { maxResults } : {})
         })
         return items
+      }),
+
+    updateEvent: (arg) =>
+      guard<CalendarEventDTO>(() => {
+        const input = isRecord(arg) ? arg : {}
+        return api.calendar.update(eventId(input['id']), eventPatch(input['patch']))
       }),
 
     getAuthStatus: () => authStatus(),
@@ -349,16 +530,17 @@ export function createIpcHandlers(deps: HandlerDeps): IpcHandlers {
         if (arg['audioBase64'].length > MAX_AUDIO_BASE64_CHARS) {
           throw new ApiError(413, 'PAYLOAD_TOO_LARGE', 'Audio is too large')
         }
-        const language = toLanguage(arg['language'])
+        const language = arg['language']
         const mimeType = optionalString(arg['mimeType'], 100) ?? 'audio/wav'
         const sampleRate =
           typeof arg['sampleRate'] === 'number' ? Math.trunc(arg['sampleRate']) : undefined
         const interactionId = optionalString(arg['interactionId'], 128)
+        deps.localLlm.giveWay() // a command is on its way, and the speech server may run on this computer too
         const r = await api.voice.transcribe({
           audioBase64: arg['audioBase64'],
           mimeType,
           ...(sampleRate && sampleRate >= 8000 && sampleRate <= 192000 ? { sampleRate } : {}),
-          ...(language ? { language } : {}),
+          ...(isLang(language) ? { language } : {}),
           ...(interactionId && INTERACTION_ID.test(interactionId) ? { interactionId } : {})
         })
         return {
@@ -372,11 +554,29 @@ export function createIpcHandlers(deps: HandlerDeps): IpcHandlers {
         }
       }),
 
+    async getLocalSpeechStatus(arg): Promise<LocalSpeechStatusDTO> {
+      const available = deps.localSpeech.isAvailable()
+      if (available && isRecord(arg) && arg['warmUp'] === true) {
+        void deps.localSpeech
+          .warmUp()
+          .catch((error) => deps.log?.('[stt] the local speech model did not load:', error))
+      }
+      return { available }
+    },
+
+    listenLocally: (arg) =>
+      guard(async () => {
+        if (!(arg instanceof Float32Array) || arg.length === 0 || arg.length > MAX_LOCAL_SAMPLES) {
+          throw new ApiError(400, 'VALIDATION_ERROR', 'Audio payload is invalid')
+        }
+        return deps.localSpeech.listen(arg)
+      }),
+
     async getSttStatus(): Promise<STTStatusDTO> {
       if (!client.isSignedIn) {
         return {
           activeProviderId: 'none',
-          activeProviderName: 'Chưa đăng nhập',
+          activeProviderName: 'none',
           isCloudAvailable: false
         }
       }
@@ -396,8 +596,10 @@ export function createIpcHandlers(deps: HandlerDeps): IpcHandlers {
         const rate = typeof arg['rate'] === 'number' && arg['rate'] > 0 ? arg['rate'] : undefined
         const voiceId = optionalString(arg['voiceId'], 100)
         const speakerId = arg['speakerId']
+        const language = arg['language']
         const r = await api.tts.synthesize({
           text: arg['text'],
+          ...(isLang(language) ? { language } : {}),
           ...(voiceId && VOICE_ID.test(voiceId) ? { voiceId } : {}),
           ...(rate !== undefined && rate !== 1
             ? { lengthScale: Math.min(4, Math.max(0.25, 1 / rate)) }

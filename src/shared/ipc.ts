@@ -13,8 +13,15 @@ import type {
   UserSettings,
   ConversationMessage,
   ConversationSummary,
-  CursorPage
+  ConversationTitle,
+  CursorPage,
+  LlmKeyChange,
+  LlmKeyCheck,
+  LlmKeysStatus,
+  UpdateEventInput
 } from './backend'
+import type { LlmProvider } from './llmProviders'
+import type { WakePhraseProblem } from './wakePhrase'
 
 export type { CalendarEventDTO, CalendarStatusDTO, PendingActionDTO } from './backend'
 
@@ -22,20 +29,45 @@ export const IPC = {
   listConversations: 'history:list',
   listConversationMessages: 'history:messages',
   deleteConversation: 'history:delete',
+  deleteAllConversations: 'history:delete-all',
+  nameConversations: 'history:name',
   getUserSettings: 'settings:get',
   updateUserSettings: 'settings:update',
+  getLlmKeys: 'settings:llm-keys',
+  saveLlmKey: 'settings:save-llm-key',
+  changeLlmKey: 'settings:change-llm-key',
+  removeLlmKey: 'settings:remove-llm-key',
+  testLlmKey: 'settings:test-llm-key',
+  getLocalLlm: 'llm:status',
+  downloadLocalLlm: 'llm:download',
+  cancelLocalLlmDownload: 'llm:cancel-download',
+  removeLocalLlm: 'llm:remove',
+  testLocalLlm: 'llm:test',
+  keepLocalLlmReady: 'llm:keep-ready',
+  setPreferences: 'app:set-preferences',
+  applyWindowSettings: 'app:window-settings',
+  showWindow: 'app:show-window',
+  getAppInfo: 'app:info',
+  checkServer: 'app:check-server',
+  checkWakePhrase: 'stt:check-wake-phrase',
   executeCommand: 'agent:execute-command',
   confirmAction: 'agent:confirm-action',
   rejectAction: 'agent:reject-action',
   getCalendarStatus: 'calendar:get-status',
   listEvents: 'calendar:list-events',
+  updateEvent: 'calendar:update-event',
   getAuthStatus: 'auth:get-status',
   signInWithGoogle: 'auth:sign-in-google',
   signInDev: 'auth:sign-in-dev',
   cancelSignIn: 'auth:cancel-sign-in',
   signOut: 'auth:sign-out',
   disconnectGoogle: 'auth:disconnect-google',
+  signOutEverywhere: 'auth:sign-out-everywhere',
+  exportData: 'account:export',
+  deleteAccount: 'account:delete',
   transcribeAudio: 'stt:transcribe',
+  getLocalSpeechStatus: 'stt:local-status',
+  listenLocally: 'stt:listen-locally',
   getSttStatus: 'stt:get-status',
   piperSynthesize: 'tts:piper:synthesize',
   getPiperStatus: 'tts:piper:get-status',
@@ -46,15 +78,57 @@ export const IPC = {
 /** Main → renderer push: the auth state changed (sign-in, sign-out, session expired). */
 export const AUTH_CHANGED_EVENT = 'auth:changed'
 
+/** Main → renderer push: the system-wide shortcut was pressed. */
+export const SHORTCUT_EVENT = 'app:shortcut'
+
 export interface AgentCommandRequest {
   text: string
   /** Send back the `conversationId` of the previous answer to continue the dialog (e.g. answering "có"). */
   conversationId?: string
   timeZone?: string
   source?: 'text' | 'voice'
+  /** Language of the answer. */
+  language?: Lang
   /** Id(s) of the picked answer buttons (`AgentChoiceDTO.id`) of the previous answer. */
   choice?: string | string[]
+  /** Let the small model on this computer read the message instead of an online one. */
+  useLocalLlm?: boolean
 }
+
+/** Conversations that are to be named after what was said in them. */
+export interface NameConversationsRequest {
+  /** At most `MAX_TITLES_AT_ONCE`. */
+  ids: string[]
+  /** Let the small model on this computer name them instead of an online one. */
+  useLocalLlm?: boolean
+}
+
+/** The server takes no more ids in one request. */
+export const MAX_TITLES_AT_ONCE = 20
+
+/** Why the last download of the model ended early; `outdated`: Ollama is too old for it. */
+export type LocalLlmProblem = 'disk-full' | 'outdated' | 'download-failed'
+
+/** The language model on this computer. */
+export interface LocalLlmStatusDTO {
+  /** `no-runtime`: Ollama, which runs the model, is not installed or not running. */
+  state: 'no-runtime' | 'not-installed' | 'downloading' | 'installed'
+  /** Name of the model. */
+  model: string
+  /** Size of the download. */
+  bytes: number
+  /** While downloading, 0 to 100. */
+  percent?: number
+  /** Once installed: `loaded` answers at once, `empty` is read from the disk by the next question. */
+  memory?: 'loaded' | 'loading' | 'empty'
+  problem?: LocalLlmProblem
+}
+
+/** What a try of the model on this computer gave. */
+export type LocalLlmTestDTO =
+  /** Its own words, and how long they took (with the time to read the model into memory when it was not there). */
+  | { ok: true; reply: string; milliseconds: number }
+  | { ok: false; reason: 'no-runtime' | 'not-installed' | 'no-answer' }
 
 /**
  * Backend `AgentCommandResponse`. When the request never reached the agent (network down, signed out, rate limited…)
@@ -99,7 +173,8 @@ export interface TranscribeAudioRequest {
   audioBase64: string
   mimeType?: string
   sampleRate?: number
-  language?: string
+  /** The language spoken: the one chosen in Settings. */
+  language?: Lang
   interactionId?: string
 }
 
@@ -120,11 +195,71 @@ export interface STTStatusDTO {
   isCloudAvailable: boolean
 }
 
+/** Choices kept by the renderer that the main process works with. */
+export interface AppPreferences {
+  language: Lang
+  wakePhrase: string
+}
+
+/** System-wide shortcuts to choose from, as Electron accelerators. */
+export const SHORTCUTS = [
+  'CommandOrControl+Shift+Space',
+  'CommandOrControl+Alt+Space',
+  'CommandOrControl+Alt+L'
+] as const
+export type Shortcut = (typeof SHORTCUTS)[number]
+
+/** Percent of the normal size. */
+export const TEXT_SIZES = [90, 100, 115, 130] as const
+export type TextSize = (typeof TEXT_SIZES)[number]
+
+/** What only the main process can do to the window. */
+export interface WindowSettings {
+  textSize: TextSize
+  alwaysOnTop: boolean
+  /** Starts and stops listening from any application; null: none. */
+  shortcut: Shortcut | null
+}
+
+export interface WindowSettingsResult {
+  /** False when another application already uses the shortcut. */
+  shortcutActive: boolean
+}
+
+export interface AppInfoDTO {
+  version: string
+  serverUrl: string
+  /** Staying on top and system-wide shortcuts do not work in a Wayland session. */
+  windowControls: boolean
+}
+
+export type ServerCheckDTO =
+  { reachable: true; latencyMs: number } | { reachable: false; code: string }
+
+export interface LocalSpeechStatusDTO {
+  /** The on-device model of the chosen language is installed (`pnpm stt:model`). */
+  available: boolean
+}
+
+/** What the on-device model heard; the audio stayed on this machine. */
+export interface LocalSpeechResult {
+  /** The wake phrase was said. */
+  wake: boolean
+  /** Something was said apart from the wake phrase. */
+  command: boolean
+  /** That command in words, when the on-device model is sure of them; null ⇒ only the server can tell. */
+  text: string | null
+  /** Sample index where the command starts in the audio. */
+  startSample: number
+}
+
 export interface PiperSynthesizeRequest {
   text: string
+  /** Language of the text. */
+  language?: Lang
   voiceId?: string
   speakerId?: number
-  /** Speaking-rate factor (> 1 is faster); sent to the server as `lengthScale = 1 / rate`. */
+  /** Speaking-rate factor (> 1 is faster), sent as `lengthScale = 1 / rate`; Gemini's voices ignore it. */
   rate?: number
 }
 
@@ -162,22 +297,66 @@ export interface CalendarAgentAPI {
     cursor?: string
   }) => Promise<CursorPage<ConversationMessage>>
   deleteConversation: (id: string) => Promise<void>
+  deleteAllConversations: () => Promise<void>
+  /** Their titles from now on; null: the model on this computer was needed for something else, so ask again later. */
+  nameConversations: (request: NameConversationsRequest) => Promise<ConversationTitle[] | null>
   getUserSettings: () => Promise<UserSettings>
   updateUserSettings: (patch: Partial<UserSettings>) => Promise<UserSettings>
+  getLlmKeys: () => Promise<LlmKeysStatus>
+  /**
+   * The server checks the key with its provider first; a rejected one throws `INVALID_API_KEY` and is not saved. A
+   * saved one is used from now on.
+   */
+  saveLlmKey: (provider: LlmProvider, apiKey: string) => Promise<LlmKeysStatus>
+  changeLlmKey: (provider: LlmProvider, change: LlmKeyChange) => Promise<LlmKeysStatus>
+  /** When it was the one in use, the key used before takes over. */
+  removeLlmKey: (provider: LlmProvider) => Promise<LlmKeysStatus>
+  /** Tries the saved key and its model the way commands use them. */
+  testLlmKey: (provider: LlmProvider) => Promise<LlmKeyCheck>
+  getLocalLlm: () => Promise<LocalLlmStatusDTO>
+  /** Starts the download and answers at once; `getLocalLlm` tells how far it is. */
+  downloadLocalLlm: () => Promise<LocalLlmStatusDTO>
+  cancelLocalLlmDownload: () => Promise<LocalLlmStatusDTO>
+  removeLocalLlm: () => Promise<LocalLlmStatusDTO>
+  testLocalLlm: () => Promise<LocalLlmTestDTO>
+  /** `true`: the model is read into memory now and stays there; `false`: it may go. */
+  keepLocalLlmReady: (wanted: boolean) => Promise<void>
+  /** Language and wake phrase from now on. */
+  setPreferences: (preferences: AppPreferences) => Promise<LocalSpeechStatusDTO>
+  applyWindowSettings: (settings: WindowSettings) => Promise<WindowSettingsResult>
+  /** Brings the window to the front, also when it is minimized. */
+  showWindow: () => Promise<void>
+  getAppInfo: () => Promise<AppInfoDTO>
+  checkServer: () => Promise<ServerCheckDTO>
+  /** Why the phrase cannot wake the assistant; null when it can. */
+  checkWakePhrase: (preferences: AppPreferences) => Promise<WakePhraseProblem | null>
   executeCommand: (request: AgentCommandRequest) => Promise<AgentCommandResult>
   confirmAction: (actionId: string) => Promise<AgentCommandResult>
   rejectAction: (actionId: string) => Promise<AgentCommandResult>
   getCalendarStatus: () => Promise<CalendarStatusDTO>
   listEvents: (query?: EventQuery) => Promise<CalendarEventDTO[]>
+  /** Changes the details of an event (title, place, notifications, repeat, tag, busy or free, description). */
+  updateEvent: (id: string, patch: UpdateEventInput) => Promise<CalendarEventDTO>
   getAuthStatus: () => Promise<AuthStatusDTO>
   signInWithGoogle: () => Promise<AuthStatusDTO>
   signInDev: () => Promise<AuthStatusDTO>
   cancelSignIn: () => Promise<void>
   signOut: () => Promise<AuthStatusDTO>
   disconnectGoogle: () => Promise<AuthStatusDTO>
+  /** Ends the sessions on every device, this one included. */
+  signOutEverywhere: () => Promise<AuthStatusDTO>
+  /** Asks where to save a copy of the user's data; false when the user changed their mind. */
+  exportData: () => Promise<boolean>
+  /** Deletes the account with all its data and signs out. */
+  deleteAccount: () => Promise<AuthStatusDTO>
   onAuthChanged: (listener: (status: AuthStatusDTO) => void) => () => void
+  onShortcut: (listener: () => void) => () => void
   transcribeAudio: (request: TranscribeAudioRequest) => Promise<STTResult>
   getSttStatus: () => Promise<STTStatusDTO>
+  /** `warmUp` also starts loading the model, so the first words are not kept waiting. */
+  getLocalSpeechStatus: (request?: { warmUp?: boolean }) => Promise<LocalSpeechStatusDTO>
+  /** 16 kHz mono samples. Runs on this machine only, signed in or not. */
+  listenLocally: (samples: Float32Array) => Promise<LocalSpeechResult>
   piperSynthesize: (request: PiperSynthesizeRequest) => Promise<PiperSynthesizeResult>
   getPiperStatus: () => Promise<PiperStatusDTO>
   getPiperVoices: () => Promise<PiperVoiceModelInfo[]>

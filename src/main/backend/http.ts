@@ -39,7 +39,7 @@ export function transportError(error: unknown, baseUrl: string): ApiError {
 }
 
 export interface SendOptions {
-  method: 'GET' | 'POST' | 'PATCH' | 'DELETE'
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   body?: unknown
   token?: string
   timeoutMs: number

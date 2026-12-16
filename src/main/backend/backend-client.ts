@@ -6,7 +6,7 @@ import { type SessionStore, type StoredSession, toStoredSession } from './sessio
 export const EXPIRY_MARGIN_MS = 30_000
 export const DEFAULT_TIMEOUT_MS = 45_000
 
-export type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE'
+export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 export interface BackendClientDeps {
   /** `${baseUrl}/api/v1` */

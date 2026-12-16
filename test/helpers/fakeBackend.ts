@@ -51,7 +51,8 @@ export const USER: UserDTO = {
     timeZone: 'Asia/Bangkok',
     language: 'auto',
     ttsVoiceId: null,
-    requireConfirmation: true
+    requireConfirmation: true,
+    defaultEventMinutes: 60
   },
   createdAt: '2026-11-05T00:00:00.000Z'
 }

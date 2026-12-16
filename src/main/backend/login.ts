@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { TokenResponse } from '../../shared/backend'
+import { text } from '../../shared/i18n'
 import type { BackendClient } from './backend-client'
 import { ApiError, type FetchLike, send, toApiError } from './http'
 
@@ -31,11 +32,11 @@ export function createPkce(): { codeVerifier: string; codeChallenge: string } {
   return { codeVerifier, codeChallenge }
 }
 
-function page(res: http.ServerResponse, status: number, text: string): void {
+function page(res: http.ServerResponse, status: number, message: string): void {
   res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
   res.end(
     `<!doctype html><meta charset="utf-8"><title>Voice Calendar Agent</title>` +
-      `<body style="font-family:sans-serif;padding:3rem;text-align:center"><p>${text}</p></body>`
+      `<body style="font-family:sans-serif;padding:3rem;text-align:center"><p>${message}</p></body>`
   )
 }
 
@@ -85,11 +86,11 @@ export async function signInWithGoogle(deps: GoogleLoginDeps): Promise<TokenResp
         const error = url.searchParams.get('error')
         const loginCode = url.searchParams.get('code')
         if (error || !loginCode) {
-          page(res, 400, 'Đăng nhập thất bại. Hãy quay lại ứng dụng Voice Calendar Agent.')
+          page(res, 400, text().browser.signInFailed)
           reject(new LoginError(error && /^[a-z_]{1,64}$/.test(error) ? error : 'server_error'))
           return
         }
-        page(res, 200, 'Đăng nhập thành công. Bạn có thể đóng tab này và quay lại ứng dụng.')
+        page(res, 200, text().browser.signedIn)
         resolve(loginCode)
       })
 
