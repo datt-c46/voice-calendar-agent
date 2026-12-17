@@ -6,7 +6,7 @@ const STRONGEST = 0.04
 /** A blur this wide is drawn as well with fewer pixels, and much faster. */
 const SPREAD_PX = 8
 const FEWEST_PX = 320
-/** What is seen through the panels is always this soft, so nothing in the picture disturbs the text on them. */
+/** What is seen through a box is always this soft, so nothing in the picture disturbs the text on it. */
 const FROST_PX = 160
 
 /** Larger files are not taken: opening one could use up the memory. */
@@ -52,7 +52,7 @@ export function backdropPicture(
   return blurred(source, Math.min(source.width, enough), share)
 }
 
-/** The picture as it is seen through the panels. */
+/** The picture as it is seen through the boxes and the messages. */
 export function frostedPicture(source: ImageBitmap): { url: string; pixels: Uint8ClampedArray } {
   const canvas = blurred(source, FROST_PX, STRONGEST)
   return { url: canvas.toDataURL(), pixels: pixelsOf(canvas) }

@@ -122,6 +122,16 @@ describe('settings of this machine', () => {
     assert.deepEqual([wakePhraseOf('vi'), wakePhraseOf('en')], ['Chào trợ lý', 'Hi agent'])
     assert.equal(changes, 3)
   })
+
+  it('remembers the folded cards, and forgets a list it does not know', () => {
+    saveDeviceSettings({ folded: ['voice', 'agenda'] })
+    assert.deepEqual(deviceSettings().folded, ['voice', 'agenda'])
+    for (const folded of [['voice', 'weather'], 'voice', null, [1]]) {
+      stored.set('voice-calendar-device', JSON.stringify({ folded, theme: 'dark' }))
+      assert.deepEqual(deviceSettings().folded, [])
+      assert.equal(deviceSettings().theme, 'dark')
+    }
+  })
 })
 
 describe('the chosen microphone', () => {

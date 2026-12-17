@@ -21,6 +21,19 @@
     transform: translateX(16px);
   }
 }
+/* For what must not have a transform: a box with the picture behind it (backdrop.css). */
+@keyframes slide-from-left {
+  from {
+    opacity: 0;
+    left: -16px;
+  }
+}
+@keyframes slide-from-right {
+  from {
+    opacity: 0;
+    left: 16px;
+  }
+}
 @keyframes pop {
   from {
     opacity: 0;
@@ -75,6 +88,15 @@
   }
   to {
     box-shadow: 0 0 0 11px transparent;
+  }
+}
+@keyframes call {
+  from {
+    box-shadow: 0 0 0 0 oklch(from #2dd4bf var(--turned));
+  }
+  70%,
+  to {
+    box-shadow: 0 0 0 14px transparent;
   }
 }
 @keyframes notice-out {
@@ -175,7 +197,8 @@
   .agenda-row:hover {
     transform: translateX(3px);
   }
-  .agenda-panel > summary::after {
+  .agenda-panel > summary::after,
+  .fold-btn::after {
     transition: transform 200ms var(--glide);
   }
   .voice-card,
@@ -186,6 +209,18 @@
   /* The list of conversations. */
   .sidebar {
     animation: from-left 260ms var(--glide);
+  }
+  &[data-backdrop] {
+    .chat-message {
+      position: relative;
+      animation-name: slide-from-left;
+    }
+    .chat-message.user {
+      animation-name: slide-from-right;
+    }
+    :is(.chat-empty, .voice-card, .agenda-panel, .sidebar) {
+      animation-name: fade;
+    }
   }
   .sidebar-drawer[open] {
     animation: drawer 260ms var(--glide);
@@ -227,6 +262,25 @@
   }
   .theme-toggle-icon svg {
     animation: pop 420ms var(--glide);
+  }
+
+  /* The tour for new users: the light and the guide glide from one step to the next, and a ring calls for a click. */
+  .tour-light {
+    transition:
+      translate 420ms var(--glide),
+      width 420ms var(--glide),
+      height 420ms var(--glide),
+      border-radius 420ms var(--glide);
+  }
+  .tour[data-lit][data-usable] .tour-light::after {
+    animation: call 1.6s ease-out infinite;
+  }
+  .tour-guide {
+    animation: fade 260ms ease;
+    transition: translate 420ms var(--glide);
+  }
+  .tour-progress i {
+    transition: width 420ms var(--glide);
   }
 
   /* Dialogs. */

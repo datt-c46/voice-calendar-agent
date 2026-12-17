@@ -9,6 +9,9 @@ export const THEMES = ['system', 'light', 'dark'] as const
 export const SPEAK_MODES = ['always', 'voice', 'never'] as const
 /** Seconds without a command after which the assistant waits for the wake phrase again. */
 export const AWAKE_SECONDS = [15, 30, 60, 120, 300] as const
+/** The cards of the right column. */
+export const SIDE_PANELS = ['voice', 'agenda', 'samples'] as const
+export type SidePanel = (typeof SIDE_PANELS)[number]
 export const SPEECH_RATE = { min: 0.75, max: 1.5, step: 0.05 } as const
 
 /** Settings of this machine, not of the account. An empty device id is the system's default device. */
@@ -20,11 +23,12 @@ export interface DeviceSettings extends WindowSettings {
   hue: number
   /** What is behind the app: a ready-made scene, the user's own picture, or nothing. */
   backdrop: SceneId | 'own' | 'none'
-  /** In percent, like the two after it. */
+  /** In percent, like the three after it. */
   backdropBlur: number
   backdropStrength: number
-  /** How far the panels let it through, up to where text on them would be hard to read. */
-  glass: number
+  /** How clearly it is seen through the boxes on the screen, and through the messages (look/legibility.ts). */
+  boxGlass: number
+  messageGlass: number
   /** The user's own picture: its id in look/pictureStore.ts (empty: none) and its main hue (null: greys). */
   pictureId: string
   pictureHue: number | null
@@ -54,6 +58,8 @@ export interface DeviceSettings extends WindowSettings {
   localModel: LocalModelId
   /** The list of conversations stands beside the chat, where the window has room for it. */
   sidebar: boolean
+  /** The cards of the right column of which only the title line is shown. */
+  folded: readonly SidePanel[]
 }
 
 export const DEFAULT_DEVICE_SETTINGS: Readonly<DeviceSettings> = {
@@ -63,7 +69,8 @@ export const DEFAULT_DEVICE_SETTINGS: Readonly<DeviceSettings> = {
   backdrop: 'none',
   backdropBlur: 20,
   backdropStrength: 100,
-  glass: 80,
+  boxGlass: 50,
+  messageGlass: 50,
   pictureId: '',
   pictureHue: null,
   animations: true,
@@ -85,7 +92,8 @@ export const DEFAULT_DEVICE_SETTINGS: Readonly<DeviceSettings> = {
   chimes: true,
   localLlm: false,
   localModel: DEFAULT_LOCAL_MODEL,
-  sidebar: true
+  sidebar: true,
+  folded: []
 }
 
 const oneOf =
@@ -108,7 +116,8 @@ const VALID: { [K in keyof DeviceSettings]: (value: unknown) => boolean } = {
   backdrop: oneOf([...SCENE_IDS, 'own', 'none']),
   backdropBlur: isPercent,
   backdropStrength: isPercent,
-  glass: isPercent,
+  boxGlass: isPercent,
+  messageGlass: isPercent,
   pictureId: isId,
   pictureHue: (value) => value === null || isHue(value),
   animations: isBoolean,
@@ -130,7 +139,8 @@ const VALID: { [K in keyof DeviceSettings]: (value: unknown) => boolean } = {
   chimes: isBoolean,
   localLlm: isBoolean,
   localModel: isLocalModel,
-  sidebar: isBoolean
+  sidebar: isBoolean,
+  folded: (value) => Array.isArray(value) && value.every(oneOf(SIDE_PANELS))
 }
 
 const KEY = 'voice-calendar-device'
@@ -197,7 +207,8 @@ const LOOK = [
   'backdrop',
   'backdropBlur',
   'backdropStrength',
-  'glass',
+  'boxGlass',
+  'messageGlass',
   'animations',
   'textSize'
 ] as const satisfies (keyof DeviceSettings)[]

@@ -1,6 +1,8 @@
 import type { UseVoiceActivityReturn } from '../hooks/useVoiceActivity'
+import { PanelTitle } from './PanelTitle'
 import { TranscriptionDisplay } from './TranscriptionDisplay'
 import { VoiceActivityIndicator } from './VoiceActivityIndicator'
+import { useFold } from '../hooks/useFold'
 import { useText } from '../hooks/useText'
 
 interface VoiceStatusCardProps {
@@ -19,13 +21,14 @@ export function VoiceStatusCard({
   wakePhrase
 }: VoiceStatusCardProps): React.JSX.Element {
   const { voice: t } = useText()
+  const fold = useFold('voice')
   const { vadState, audioLevel, error, agentResult, ttsWarning } = voice
   const microphoneOn = !['idle', 'initializing', 'error'].includes(vadState)
   const level = Math.round(Math.min(Math.max(audioLevel, 0), 1) * 100)
 
   return (
-    <section className="voice-card" aria-label={t.status}>
-      <h2 className="panel-title">{t.title}</h2>
+    <section className={`voice-card${fold.folded ? ' is-folded' : ''}`} aria-label={t.status}>
+      <PanelTitle title={t.title} fold={fold} />
 
       <div className="voice-bar">
         <VoiceActivityIndicator
@@ -59,21 +62,23 @@ export function VoiceStatusCard({
         {agentResult && ttsWarning ? ttsWarning : ''}
       </div>
 
-      <TranscriptionDisplay
-        transcription={voice.transcription}
-        isTranscribing={vadState === 'transcribing'}
-        isProcessing={vadState === 'processing'}
-        latencyMs={voice.transcriptionLatencyMs}
-        pipelineLatency={voice.pipelineLatency}
-        language={voice.transcriptionLanguage}
-        agentResult={agentResult}
-        isAssistantSpeaking={voice.isAssistantSpeaking}
-        ttsWarning={ttsWarning}
-        ttsProgress={voice.ttsProgress}
-        onStopSpeaking={voice.stopSpeaking}
-        onSpeakAgain={() => void voice.speakResponse()}
-        onClear={voice.clearTranscription}
-      />
+      {!fold.folded && (
+        <TranscriptionDisplay
+          transcription={voice.transcription}
+          isTranscribing={vadState === 'transcribing'}
+          isProcessing={vadState === 'processing'}
+          latencyMs={voice.transcriptionLatencyMs}
+          pipelineLatency={voice.pipelineLatency}
+          language={voice.transcriptionLanguage}
+          agentResult={agentResult}
+          isAssistantSpeaking={voice.isAssistantSpeaking}
+          ttsWarning={ttsWarning}
+          ttsProgress={voice.ttsProgress}
+          onStopSpeaking={voice.stopSpeaking}
+          onSpeakAgain={() => void voice.speakResponse()}
+          onClear={voice.clearTranscription}
+        />
+      )}
     </section>
   )
 }

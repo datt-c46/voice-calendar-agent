@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, it } from 'node:test'
 import { contrast, luminance, mainHue, oklch, type Rgb } from '../src/renderer/src/look/colour'
-import { panelCover } from '../src/renderer/src/look/legibility'
+import { glassOf, neededCover, READABLE } from '../src/renderer/src/look/legibility'
 import { hueOf, themeOf } from '../src/renderer/src/look/look'
 import { PALETTE_IDS, PALETTES, paletteVars } from '../src/renderer/src/look/palettes'
 import { SCENE_IDS, SCENES, sceneUrl } from '../src/renderer/src/look/scenes'
@@ -13,6 +13,9 @@ import {
   resetLook,
   saveDeviceSettings
 } from '../src/renderer/src/utils/deviceSettings'
+import { en } from '../src/shared/i18n/en'
+import { vi } from '../src/shared/i18n/vi'
+import { zh } from '../src/shared/i18n/zh'
 
 const css = readFileSync(join(__dirname, '../src/renderer/src/assets/main.css'), 'utf8')
 const hex = (value: string): Rgb =>
@@ -161,7 +164,7 @@ const pixels = (count: number, ...colours: Rgb[]): Uint8ClampedArray =>
     )
   )
 
-describe('panels over a picture', () => {
+describe('boxes over a picture', () => {
   const PICTURES: Rgb[] = [
     [0, 0, 0],
     [255, 255, 255],
@@ -176,36 +179,60 @@ describe('panels over a picture', () => {
   ]
 
   it('are solid enough for every text on them, in every palette', () => {
+    const BOX = { base: 'bg', texts: ['text', 'text-soft', 'primary-hover'] }
+    const OWN = { base: 'primary', texts: ['on-primary'] }
     for (const theme of ['light', 'dark'] as const)
-      for (const picture of PICTURES) {
-        const cover = panelCover(pixels(4, picture), theme)
-        assert.ok(cover < 1, 'never more than needed')
-        for (const hue of [...HUES.filter((one) => one % 10 === 0), null]) {
-          const ground = turned(theme, 'bg', hue)
-          const behind = luminance(
-            picture.map((value, i) => value + (ground[i] - value) * cover) as unknown as Rgb
-          )
-          for (const text of ['text', 'text-soft', 'primary-hover']) {
-            const ratio = contrast(luminance(turned(theme, text, hue)), behind)
-            assert.ok(
-              ratio >= 4.5,
-              `${text} on ${picture}, ${theme}, hue ${hue}: ${ratio.toFixed(2)}`
+      for (const picture of PICTURES)
+        for (const [ground, { base, texts }] of Object.entries({ box: BOX, own: OWN })) {
+          const cover = neededCover(pixels(4, picture), theme, ground as 'box' | 'own')
+          assert.ok(cover < 1, 'never more than needed')
+          for (const hue of [...HUES.filter((one) => one % 10 === 0), null]) {
+            const colour = turned(theme, base, hue)
+            const behind = luminance(
+              picture.map((value, i) => value + (colour[i] - value) * cover) as unknown as Rgb
             )
+            for (const text of texts) {
+              const ratio = contrast(luminance(turned(theme, text, hue)), behind)
+              assert.ok(
+                ratio >= 4.5,
+                `${text} on ${picture}, ${theme}, hue ${hue}: ${ratio.toFixed(2)}`
+              )
+            }
           }
         }
+  })
+
+  it('get clearer with the setting, and are too clear for their texts only beyond a point', () => {
+    for (const needed of [0, 0.3, 0.87, 1])
+      for (const strength of [0.1, 0.6, 1]) {
+        const steps = [...Array(21).keys()].map((i) => glassOf(i * 5, needed, strength))
+        assert.equal(steps[0].cover, 1, 'solid')
+        steps.forEach(({ cover, outline }, i) => {
+          assert.ok(cover >= 1 - strength - 1e-9, 'never clearer than the picture beside it')
+          if (i > 0) assert.ok(cover <= steps[i - 1].cover + 1e-9, 'one way only')
+          if (i * 5 <= READABLE) {
+            assert.ok(cover >= needed - 1e-9, `${i * 5}%: ${cover}`)
+            assert.ok(outline < 1e-9, 'no outline without a need')
+          } else assert.equal(outline > 1e-9, cover < needed - 1e-9)
+        })
       }
+    assert.ok(glassOf(100, 0.9, 1).cover < 0.1, 'as good as clear')
+    assert.ok(DEFAULT_DEVICE_SETTINGS.boxGlass <= READABLE)
+    assert.ok(DEFAULT_DEVICE_SETTINGS.messageGlass <= READABLE)
+    for (const messages of [vi, en, zh])
+      assert.ok(messages.settings.appearance.glassHint.includes(`${READABLE}%`))
   })
 
   it('may be clear where the picture is close to their own colour', () => {
-    assert.equal(panelCover(pixels(4, [250, 250, 250]), 'light'), 0)
-    assert.equal(panelCover(pixels(4, [10, 12, 20]), 'dark'), 0)
-    assert.equal(panelCover(new Uint8ClampedArray(), 'dark'), 0)
+    assert.equal(neededCover(pixels(4, [250, 250, 250]), 'light'), 0)
+    assert.equal(neededCover(pixels(4, [10, 12, 20]), 'dark'), 0)
+    assert.equal(neededCover(new Uint8ClampedArray(), 'dark'), 0)
   })
 
   it('count with the worst spot, however small', () => {
-    const spot = panelCover(pixels(1, [0, 0, 0]), 'light')
+    const spot = neededCover(pixels(1, [0, 0, 0]), 'light')
     const sky = pixels(3000, [250, 250, 250])
-    assert.equal(panelCover(new Uint8ClampedArray([...sky, 0, 0, 0, 255]), 'light'), spot)
+    assert.equal(neededCover(new Uint8ClampedArray([...sky, 0, 0, 0, 255]), 'light'), spot)
   })
 })
 
@@ -279,7 +306,8 @@ describe('the original look', () => {
       backdrop: 'own',
       backdropBlur: 70,
       backdropStrength: 40,
-      glass: 10,
+      boxGlass: 10,
+      messageGlass: 90,
       animations: false,
       textSize: 130,
       pictureId: 'one',
@@ -302,7 +330,8 @@ describe('the original look', () => {
       backdrop: 'beach',
       backdropBlur: -1,
       backdropStrength: 101,
-      glass: '50',
+      boxGlass: '50',
+      messageGlass: 120,
       pictureId: 5,
       pictureHue: 'red',
       animations: 'off'

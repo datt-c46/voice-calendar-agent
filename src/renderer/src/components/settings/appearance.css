@@ -47,7 +47,7 @@
 /* The header and the list are one piece of glass, so the picture in it fits the one around it. */
 [data-backdrop] .look-preview-glass {
   background:
-    linear-gradient(var(--veil), var(--veil)),
+    linear-gradient(var(--box-veil), var(--box-veil)),
     var(--bg) var(--frost) center / cover no-repeat;
   clip-path: polygon(0 0, 100% 0, 100% 30px, max(72px, 24%) 30px, max(72px, 24%) 100%, 0 100%);
 }
@@ -117,6 +117,23 @@
   background: var(--primary-soft);
   color: var(--primary);
   font-weight: 600;
+}
+[data-backdrop] .look-preview-head {
+  text-shadow: var(--box-outline);
+}
+/* These stand anywhere in the small picture: what is behind them is blurred by the page. */
+[data-backdrop] .look-preview-question {
+  background: var(--own-veil);
+  backdrop-filter: blur(5px);
+  text-shadow: var(--own-outline);
+}
+[data-backdrop] .look-preview-answer {
+  background: var(--message-veil);
+  backdrop-filter: blur(5px);
+  text-shadow: var(--message-outline);
+}
+.look-preview-answer span {
+  text-shadow: none;
 }
 
 .look-swatches,

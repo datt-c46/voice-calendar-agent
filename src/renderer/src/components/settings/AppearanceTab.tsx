@@ -14,7 +14,7 @@ import { ChoiceRow, Section, SliderRow, SwitchRow, type RowTexts } from './contr
 import { LookPreview } from './LookPreview'
 import { PaletteRow } from './PaletteRow'
 
-type Percent = 'backdropBlur' | 'backdropStrength' | 'glass'
+type Percent = 'backdropBlur' | 'backdropStrength' | 'boxGlass' | 'messageGlass'
 
 /** One of the settings that are a share of the most there can be. */
 function PercentRow({
@@ -57,7 +57,8 @@ export function AppearanceTab(): React.JSX.Element {
           <>
             <PercentRow of="backdropBlur" label={t.blur} />
             <PercentRow of="backdropStrength" label={t.strength} min={10} />
-            <PercentRow of="glass" label={t.glass} hint={t.glassHint} />
+            <PercentRow of="boxGlass" label={t.boxGlass} />
+            <PercentRow of="messageGlass" label={t.messageGlass} hint={t.glassHint} />
           </>
         )}
       </Section>

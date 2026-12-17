@@ -1,17 +1,15 @@
 import { useMemo } from 'react'
 import type { CalendarEventDTO } from '../../../shared/backend'
 import type { AgendaFeed } from '../hooks/useAgenda'
-import { useMediaQuery } from '../hooks/useMediaQuery'
+import { useFold } from '../hooks/useFold'
 import { useNow } from '../hooks/useNow'
 import { useText } from '../hooks/useText'
 import { agendaHours, agendaOf, agendaWhen, EMPTY_AGENDA, isHappening } from '../utils/agenda'
 import { eventStyle } from '../utils/eventColors'
 import { repeatText } from '../utils/repeatRules'
 import { CalendarIcon, RepeatIcon } from './icons'
+import { PanelTitle } from './PanelTitle'
 import './agenda.css'
-
-/** From this width on the panel has its place in the right column (see the grid in main.css). */
-const SIDE_COLUMN = '(min-width: 860px)'
 
 interface AgendaPanelProps {
   feed: AgendaFeed
@@ -22,7 +20,7 @@ interface AgendaPanelProps {
 export function AgendaPanel({ feed, onOpen }: AgendaPanelProps): React.JSX.Element {
   const { agenda: t, event: eventText } = useText()
   const now = useNow()
-  const inColumn = useMediaQuery(SIDE_COLUMN)
+  const fold = useFold('agenda')
   const { events, failed, refresh } = feed
   const { upcoming, recent } = useMemo(
     () => (events ? agendaOf(events, now) : EMPTY_AGENDA),
@@ -97,11 +95,15 @@ export function AgendaPanel({ feed, onOpen }: AgendaPanelProps): React.JSX.Eleme
     </div>
   )
 
-  if (inColumn) {
+  const count = events !== null && <span className="agenda-count">{t.count(upcoming.length)}</span>
+
+  if (fold.inColumn) {
     return (
-      <section className="agenda-panel" aria-label={t.title}>
-        <h2 className="panel-title">{t.title}</h2>
-        {body}
+      <section className={`agenda-panel${fold.folded ? ' is-folded' : ''}`} aria-label={t.title}>
+        <PanelTitle title={t.title} fold={fold}>
+          {count}
+        </PanelTitle>
+        {!fold.folded && body}
       </section>
     )
   }
@@ -110,7 +112,7 @@ export function AgendaPanel({ feed, onOpen }: AgendaPanelProps): React.JSX.Eleme
       <summary>
         <CalendarIcon />
         <span className="panel-title">{t.title}</span>
-        {events !== null && <span className="agenda-count">{t.count(upcoming.length)}</span>}
+        {count}
       </summary>
       {body}
     </details>

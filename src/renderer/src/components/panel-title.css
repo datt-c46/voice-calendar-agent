@@ -1,0 +1,99 @@
+/* The title line of a card in the right column (PanelTitle), and the card that is folded into it. */
+.fold-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 30px;
+  /* The card keeps its measures around the taller line. */
+  margin-block: -5px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font-weight: inherit;
+  text-align: start;
+}
+.fold-name {
+  flex: 1 0 auto;
+}
+.fold-btn::after {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 4px 4px 0 0;
+  border: solid var(--text-soft);
+  border-width: 0 1.5px 1.5px 0;
+  content: '';
+  transform: rotate(225deg);
+}
+.fold-btn[aria-expanded='false']::after {
+  margin-top: -3px;
+  transform: rotate(45deg);
+}
+.fold-btn:hover::after {
+  border-color: var(--primary);
+}
+
+/* All of the line unfolds it, not only the words. */
+.is-folded {
+  position: relative;
+}
+.is-folded .fold-btn::before {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius);
+  content: '';
+}
+.side-panel .is-folded {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding-block: 0;
+}
+.is-folded > .panel-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+.is-folded .agenda-count {
+  flex: 0 1 auto;
+  color: var(--text-soft);
+  font-weight: 500;
+}
+
+/* The voice card goes on telling what the microphone does. */
+.voice-card.is-folded {
+  flex-flow: row wrap;
+  gap: 0 12px;
+  overflow: hidden;
+}
+.voice-card.is-folded > .panel-title {
+  flex: none;
+}
+.voice-card.is-folded .fold-btn::after {
+  position: absolute;
+  inset-inline-end: 16px;
+}
+.voice-card.is-folded .voice-bar {
+  flex: 1 1 0;
+  margin-inline-end: 21px;
+}
+/* Why the microphone does not work is never hidden. */
+.voice-card.is-folded .mic-error-banner {
+  flex: 1 0 100%;
+  margin-bottom: 12px;
+}
+.voice-card.is-folded .vad-status-row {
+  justify-content: flex-end;
+}
+.voice-card.is-folded .vad-main-text {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.voice-card.is-folded :is(.vad-subtext, .mic-level) {
+  display: none;
+}

@@ -1,6 +1,6 @@
 /*
- * A picture behind the app (look/look.ts). What is written is never on the bare picture: bubbles and cards are solid as
- * they always are, the parts that had no ground of their own become frosted glass or get a plate.
+ * A picture behind the app (look/look.ts). The boxes and the messages over it are frosted glass, as clear as the user
+ * wants them. What lies in them and has a colour of its own (events, buttons, code) stays solid.
  */
 .backdrop {
   position: fixed;
@@ -17,19 +17,55 @@
   opacity: var(--picture-strength);
 }
 :root[data-backdrop] {
-  --veil: color-mix(in srgb, var(--bg) var(--panel-cover), transparent);
-  /* The softest version of the picture, exactly where it is in the window, under as much colour as the text needs. */
-  --glass:
-    linear-gradient(var(--veil), var(--veil)), var(--bg) var(--frost) center / cover no-repeat fixed;
-  /* For small texts between the messages: readable over any picture, whatever the panels are like. */
-  --plate: color-mix(in srgb, var(--bg) 90%, transparent);
+  --box-veil: color-mix(in srgb, var(--bg) var(--box-cover), transparent);
+  --message-veil: color-mix(in srgb, var(--bg) var(--message-cover), transparent);
+  --own-veil: color-mix(in srgb, var(--primary) var(--own-cover), transparent);
+  /*
+   * The softest version of the picture, exactly where it is in the window, under as much colour as is wanted. Under a
+   * transform it would lose its place: nothing that has this ground is moved by one (motion.css).
+   */
+  --frosted: var(--bg) var(--frost) center / cover no-repeat fixed;
+  --glass: linear-gradient(var(--box-veil), var(--box-veil)), var(--frosted);
   --text-muted: var(--text-soft);
+}
+
+[data-backdrop]
+  :is(
+    .sidebar,
+    .chat-empty,
+    .chat-earlier,
+    .voice-card,
+    .agenda-panel,
+    .suggestions-container,
+    .input-wrapper,
+    .input-hints
+  ) {
+  background: var(--glass);
+  text-shadow: var(--box-outline);
+}
+/* The browser gives none to buttons and fields; these are words on the glass like any other. */
+[data-backdrop]
+  :is(
+    .nav-action,
+    .link-btn,
+    .copy-btn,
+    .fold-btn,
+    .suggestion-chip,
+    .conversation-open,
+    .command-input
+  ) {
+  text-shadow: inherit;
+}
+[data-backdrop]
+  :is(.event-card, .code-block, .notice, .agenda-now, .choice-list, .conversation-confirm, kbd) {
+  text-shadow: none;
 }
 
 [data-backdrop] .app-header {
   position: relative;
   isolation: isolate;
   border-bottom-color: transparent;
+  text-shadow: var(--box-outline);
 }
 /* The header's ground goes from edge to edge of the window. */
 [data-backdrop] .app-header::before {
@@ -44,12 +80,11 @@
   margin: 16px 0;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: var(--glass);
 }
 [data-backdrop] .sidebar .conversations {
   padding: 12px 12px 0;
 }
-[data-backdrop] :is(.app-header, .sidebar, .chat-earlier) .link-btn {
+[data-backdrop] :is(.app-header, .sidebar, .chat-earlier, .voice-card) .link-btn {
   color: var(--primary-hover);
 }
 [data-backdrop] .status-item:is(.is-error, .is-warn) {
@@ -75,23 +110,36 @@
   padding: 26px 30px 28px;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  background: var(--glass);
 }
 [data-backdrop] .chat-earlier {
   width: fit-content;
   margin-top: 18px;
   padding: 8px 14px;
   border-radius: var(--radius-sm);
-  background: var(--plate);
+}
+[data-backdrop] :is(.message-box, .message-foot) {
+  background: linear-gradient(var(--message-veil), var(--message-veil)), var(--frosted);
+  text-shadow: var(--message-outline);
+}
+[data-backdrop] .chat-message.user .message-box {
+  background: linear-gradient(var(--own-veil), var(--own-veil)), var(--frosted);
+  text-shadow: var(--own-outline);
+}
+/* The strip keeps the colour that tells what kind of answer it is. */
+[data-backdrop] .message-head {
+  background: color-mix(
+    in srgb,
+    var(--kind-soft) calc(50% + var(--message-cover) / 2),
+    transparent
+  );
 }
 [data-backdrop] .message-foot {
   margin-top: 6px;
   padding: 1px 9px;
   border-radius: 999px;
-  background: var(--plate);
 }
 [data-backdrop] .chat-feed::-webkit-scrollbar-thumb {
-  border: 2px solid var(--plate);
+  border: 2px solid var(--box-veil);
   background: var(--text-muted) padding-box;
 }
 
@@ -100,7 +148,6 @@
   padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: var(--surface);
   box-shadow: var(--shadow-small);
 }
 [data-backdrop] .input-hints {
@@ -109,11 +156,14 @@
   margin-top: 8px;
   padding: 2px 11px;
   border-radius: 999px;
-  background: var(--plate);
 }
 @media (min-width: 860px) {
-  [data-backdrop] .suggestions-container {
+  [data-backdrop] .suggestions-container:not(.is-folded) {
     margin-top: 0;
     padding: 14px 16px 6px;
+  }
+  [data-backdrop] .suggestions-container.is-folded {
+    margin-top: 0;
+    padding: 0 16px;
   }
 }
