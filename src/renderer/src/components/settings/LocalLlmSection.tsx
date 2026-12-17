@@ -91,17 +91,27 @@ function InstalledModel({ status, local, size }: ModelProps): React.JSX.Element 
 function NewModel({ status, local, size }: ModelProps): React.JSX.Element {
   const t = useText().settings.ai.local
   const id = useId()
-  const { state, model, bytes, problem } = status
+  const { state, model, bytes, problem, runtimeBytes = 0 } = status
   const percent = status.percent ?? 0
   const loading = state === 'downloading'
-  const about = t.about(size(bytes), t.models[status.id])
+  const about = runtimeBytes
+    ? `${t.about(size(bytes), t.models[status.id])} ${t.withRuntime(size(runtimeBytes))}`
+    : t.about(size(bytes), t.models[status.id])
+  // The whole download, Ollama included when it comes first.
+  const total = bytes + runtimeBytes
   // While another one answers, this one waits until it is chosen.
   const afterwards = local.inUse ? t.progressHintOther : t.progressHint
 
   return (
     <Row
       label={model}
-      hint={loading ? afterwards : about}
+      hint={
+        loading
+          ? runtimeBytes
+            ? `${afterwards} ${t.withRuntime(size(runtimeBytes))}`
+            : afterwards
+          : about
+      }
       error={problem && t.problems[problem]}
       id={id}
       below={
@@ -118,7 +128,7 @@ function NewModel({ status, local, size }: ModelProps): React.JSX.Element {
               <span style={{ width: `${percent}%` }} />
             </div>
             <p className="settings-progress">
-              {t.progress(percent, size((bytes * percent) / 100), size(bytes))}
+              {t.progress(percent, size((total * percent) / 100), size(total))}
             </p>
           </>
         )

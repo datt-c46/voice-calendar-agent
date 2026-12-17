@@ -7,6 +7,7 @@ import {
   shortened,
   type LocalLlm
 } from '../src/main/llm/localLlm'
+import type { OllamaRuntime } from '../src/main/llm/ollamaRuntime'
 import type { LocalLlmStatusDTO } from '../src/shared/ipc'
 import { DEFAULT_LOCAL_MODEL, LOCAL_MODELS, type LocalModelId } from '../src/shared/localModels'
 import { startFakeOllama, type FakeOllama } from './helpers/fakeOllama'
@@ -357,6 +358,17 @@ describe('the language model on this computer', () => {
     assert.equal(ollama.pulling, 0)
   })
 
+  it('is done once Ollama lists it, even when the end of its answer never comes', async () => {
+    await llm.download(MODEL)
+    await until(() => ollama.pulling === 1)
+    ollama.advance(1)
+    await until((status) => status.percent === 99)
+    ollama.installed.add(MODEL) // checked and listed, but "success" is late
+    assert.equal((await statusOf()).state, 'installed')
+    await until(() => ollama.pulling === 0)
+    assert.equal((await statusOf()).problem, undefined)
+  })
+
   it('stops downloading when asked to, and can start again', async () => {
     await llm.download(MODEL)
     await until(() => ollama.pulling === 1)
@@ -469,6 +481,134 @@ describe('the language model on this computer', () => {
     assert.equal((await statusOf()).state, 'no-runtime')
     assert.equal(of(await llm.download(MODEL)).state, 'no-runtime')
     assert.equal(of(await llm.remove(MODEL)).state, 'no-runtime')
+  })
+})
+
+describe('on a computer without Ollama', () => {
+  const RUNTIME_BYTES = 1_000_000_000
+  let url: string
+  let ollama: FakeOllama | null
+  let llm: LocalLlm
+  let fake: OllamaRuntime & {
+    onDisk: boolean
+    installs: number
+    progress: ((done: number, total: number) => void) | null
+    signal: AbortSignal | null
+    finish: (error?: string) => void
+  }
+
+  beforeEach(async () => {
+    // A free port, where the app's own Ollama answers once it is started.
+    const probe = await startFakeOllama()
+    url = probe.url
+    await probe.close()
+    ollama = null
+    let starting: Promise<FakeOllama> | null = null
+    let done: { resolve: () => void; reject: (error: Error) => void } | null = null
+    fake = {
+      bytes: RUNTIME_BYTES,
+      onDisk: false,
+      installs: 0,
+      progress: null,
+      signal: null,
+      installed: () => fake.onDisk,
+      async start() {
+        if (!fake.onDisk) return false
+        // Started once, like the real one, when several ask at the same time.
+        starting ??= startFakeOllama(Number(new URL(url).port))
+        ollama = await starting
+        return true
+      },
+      install(onProgress, signal) {
+        fake.installs++
+        fake.progress = onProgress
+        fake.signal = signal
+        return new Promise<void>((resolve, reject) => {
+          done = { resolve, reject }
+          signal.addEventListener('abort', () => reject(new Error('aborted')))
+        })
+      },
+      finish(error) {
+        if (error) return done?.reject(new Error(error))
+        fake.onDisk = true
+        done?.resolve()
+      },
+      stop: () => undefined
+    }
+    llm = createLocalLlm({ url, runtime: fake, answerTimeoutMs: 200 })
+  })
+  afterEach(() => ollama?.close())
+
+  const statusOf = async (): Promise<LocalLlmStatusDTO> =>
+    (await llm.status()).find(({ id }) => id === MODEL) ?? assert.fail('no model')
+  const until = async (
+    check: (status: LocalLlmStatusDTO) => boolean
+  ): Promise<LocalLlmStatusDTO> => {
+    for (let i = 0; i < 300; i++) {
+      const status = await statusOf()
+      if (check(status)) return status
+      await new Promise((ok) => setTimeout(ok, 10))
+    }
+    throw new Error(`still ${JSON.stringify(await statusOf())}`)
+  }
+
+  it('can be downloaded, with Ollama first, in one go and one progress', async () => {
+    const { bytes } = LOCAL_MODELS.find(({ id }) => id === MODEL) ?? assert.fail()
+    const before = await statusOf()
+    assert.equal(before.state, 'not-installed')
+    assert.equal(before.runtimeBytes, RUNTIME_BYTES)
+    await Promise.all([llm.download(MODEL), llm.download(OTHER)])
+    assert.equal(fake.installs, 1) // one Ollama for both
+    const total = RUNTIME_BYTES + bytes
+    fake.progress?.(RUNTIME_BYTES, RUNTIME_BYTES)
+    const halfway = await until(({ percent = 0 }) => percent > 0)
+    assert.equal(halfway.state, 'downloading')
+    assert.equal(halfway.runtimeBytes, RUNTIME_BYTES)
+    assert.equal(halfway.percent, Math.floor((RUNTIME_BYTES / total) * 100))
+    fake.finish()
+    await until(() => ollama?.pulling === 2)
+    ollama?.advance(1)
+    await until(({ percent }) => percent === 99)
+    ollama?.finish()
+    const done = await until(({ state }) => state === 'installed')
+    assert.equal(done.runtimeBytes, undefined)
+  })
+
+  it('stops getting Ollama when nobody waits for it any more', async () => {
+    await llm.download(MODEL)
+    await llm.download(OTHER)
+    await llm.cancelDownload(MODEL)
+    assert.equal(fake.signal?.aborted, false)
+    await llm.cancelDownload(OTHER)
+    assert.equal(fake.signal?.aborted, true)
+    const after = await statusOf()
+    assert.equal(after.state, 'not-installed')
+    assert.equal(after.problem, undefined)
+  })
+
+  for (const [error, problem] of [
+    ['ENOSPC: no space left on device, write', 'disk-full'],
+    ['HTTP 404 for https://github.com/…', 'download-failed']
+  ] as const)
+    it(`says why Ollama could not be got: ${problem}`, async () => {
+      await llm.download(MODEL)
+      fake.finish(error)
+      const failed = await until(({ state }) => state !== 'downloading')
+      assert.equal(failed.state, 'not-installed')
+      assert.equal(failed.problem, problem)
+    })
+
+  it('is started when it was got before', async () => {
+    fake.onDisk = true
+    assert.equal((await statusOf()).state, 'not-installed')
+    assert.notEqual(ollama, null)
+    assert.equal((await statusOf()).runtimeBytes, undefined)
+  })
+
+  it('needs Ollama where the app cannot get it', async () => {
+    llm = createLocalLlm({ url, runtime: { ...fake, bytes: null } })
+    assert.equal((await statusOf()).state, 'no-runtime')
+    assert.equal((await statusOf()).runtimeBytes, undefined)
   })
 })
 

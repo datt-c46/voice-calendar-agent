@@ -783,6 +783,8 @@ export const en: Messages = {
         noRuntime:
           'The free application that downloads and runs the models below. Install or open Ollama; it is noticed here by itself.',
         getRuntime: 'Get Ollama',
+        withRuntime: (size: string): string =>
+          `The first time, the app also downloads Ollama (${size}), which runs the models on this computer.`,
         download: 'Download',
         progress: (percent: number, done: string, size: string): string =>
           `Downloading: ${percent}% (${done} of ${size})`,

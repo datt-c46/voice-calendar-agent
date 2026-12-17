@@ -124,6 +124,8 @@ export interface LocalLlmStatusDTO {
   bytes: number
   /** While downloading, 0 to 100. */
   percent?: number
+  /** The download brings Ollama too, of this size: the computer has none, and the app gets it first. */
+  runtimeBytes?: number
   /** Once installed: `loaded` answers at once, `empty` is read from the disk by the next question. */
   memory?: 'loaded' | 'loading' | 'empty'
   problem?: LocalLlmProblem

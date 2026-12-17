@@ -800,6 +800,8 @@ export const vi = {
         noRuntime:
           'Ứng dụng miễn phí để tải và chạy các model bên dưới. Hãy cài hoặc mở Ollama; mục này sẽ tự nhận ra.',
         getRuntime: 'Tải Ollama',
+        withRuntime: (size: string): string =>
+          `Lần đầu app tải kèm Ollama (${size}), chương trình chạy model trên máy.`,
         download: 'Tải về',
         progress: (percent: number, done: string, size: string): string =>
           `Đang tải: ${percent}% (${done} / ${size})`,

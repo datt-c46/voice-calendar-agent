@@ -867,8 +867,14 @@ describe('settings (GUI)', { skip: hasDisplay ? false : 'no display', timeout: 3
     assert.equal(ollama.installed.size, 0)
     await ollama.close()
     await close()
+    // Without Ollama the app offers to get it with the model; here it cannot be downloaded.
     await open('ai')
-    await app.waitFor(`${hasText(local.noRuntime)} && ${hasText(local.getRuntime)}`, 'no Ollama')
+    await app.waitFor(hasText(local.withRuntime('1,8 GB')), 'Ollama comes with the model')
+    await click(app, inRow(QWEN, local.download), 'download Ollama and the model')
+    await app.waitFor(
+      `${hasText(local.problems['download-failed'])} && ${inRow(QWEN, local.download)}`,
+      'it says the download failed'
+    )
     await close()
   })
 

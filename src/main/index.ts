@@ -16,6 +16,7 @@ import { createDesktop, MIN_WINDOW } from './desktop'
 import { loadEnvConfig } from './envConfig'
 import { registerBackendIpc } from './ipc/backendIpc'
 import { createLocalLlm, ollamaUrl } from './llm/localLlm'
+import { createOllamaRuntime } from './llm/ollamaRuntime'
 import { isOwnPage } from './ownPage'
 import { keywordTokens } from './speech/keywords'
 import { createLocalSpeech } from './speech/localSpeech'
@@ -154,6 +155,17 @@ app.whenReady().then(async () => {
     join(app.getAppPath(), 'resources', name).replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked')
   const keywordModel = modelDir('kws-en-zh')
 
+  // Ollama of the app's own, on a computer that has none: started now if it was downloaded before.
+  const ollamaRuntime = createOllamaRuntime({
+    dir: join(userData, 'ollama'),
+    url: ollamaUrl(process.env),
+    // A mirror, or a test that must never download the real one.
+    downloadUrl: process.env['VOICE_CALENDAR_OLLAMA_DOWNLOAD_URL'] || undefined,
+    log: (message, error) => console.warn(message, error ?? '')
+  })
+  if (ollamaRuntime.installed()) void ollamaRuntime.start()
+  app.on('will-quit', () => ollamaRuntime.stop())
+
   registerBackendIpc(
     createIpcHandlers({
       client,
@@ -167,6 +179,7 @@ app.whenReady().then(async () => {
       }),
       localLlm: createLocalLlm({
         url: ollamaUrl(process.env),
+        runtime: ollamaRuntime,
         log: (message, error) => console.warn(message, error ?? '')
       }),
       signInWithGoogle: (signal) =>

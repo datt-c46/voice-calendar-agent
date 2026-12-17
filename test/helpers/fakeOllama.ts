@@ -34,7 +34,8 @@ export interface FakeOllama {
   close(): Promise<void>
 }
 
-export async function startFakeOllama(): Promise<FakeOllama> {
+/** `port`: a given one, as the app's own Ollama takes the one the app expects. */
+export async function startFakeOllama(port = 0): Promise<FakeOllama> {
   const pulls = new Set<{ model: string; res: http.ServerResponse }>()
   const line = (res: http.ServerResponse, value: unknown): void =>
     void res.write(JSON.stringify(value) + '\n')
@@ -109,7 +110,7 @@ export async function startFakeOllama(): Promise<FakeOllama> {
       }
     })
   })
-  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
+  await new Promise<void>((ok) => server.listen(port, '127.0.0.1', ok))
 
   const fake: FakeOllama = {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,

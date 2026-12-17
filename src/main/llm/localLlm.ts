@@ -6,6 +6,7 @@
 import type { ChatLine, LlmRequest } from '../../shared/backend'
 import type { LocalLlmProblem, LocalLlmStatusDTO, LocalLlmTestDTO } from '../../shared/ipc'
 import { LOCAL_MODELS, type LocalModelId } from '../../shared/localModels'
+import type { OllamaRuntime } from './ollamaRuntime'
 
 export const DEFAULT_OLLAMA_URL = 'http://127.0.0.1:11434'
 
@@ -73,6 +74,8 @@ export interface LocalLlmDeps {
   fetch?: typeof fetch
   answerTimeoutMs?: number
   log?: (message: string, error?: unknown) => void
+  /** Ollama of the app's own, for a computer that has none. */
+  runtime?: OllamaRuntime
 }
 
 /** Only this computer: the address may come from the environment, what the user says must not leave for it. */
@@ -94,6 +97,10 @@ interface Download {
   /** Bytes per file of the model; Ollama names a file when it gets to it. */
   files: Map<string, { total: number; completed: number }>
   percent: number
+  /** The size of the model until Ollama names its files. */
+  expected: number
+  /** Ollama comes first with this download. */
+  withRuntime: boolean
 }
 
 class OllamaError extends Error {
@@ -155,6 +162,10 @@ export function createLocalLlm(deps: LocalLlmDeps = {}): LocalLlm {
   /** The model that is to be in memory before it is asked. */
   let wanted: LocalModelId | null = null
   const loading = new Map<LocalModelId, Promise<void>>()
+  const runtime = deps.runtime
+  /** Ollama of the app's own, while it is being downloaded for one model or more. */
+  let installing: { done: Promise<void>; abort: AbortController } | null = null
+  const runtimeBytes = { done: 0, total: runtime?.bytes ?? 0 }
 
   async function call(
     method: 'GET' | 'POST' | 'DELETE',
@@ -187,14 +198,45 @@ export function createLocalLlm(deps: LocalLlmDeps = {}): LocalLlm {
     }
   }
 
-  async function status(): Promise<LocalLlmStatusDTO[]> {
+  /** Ollama's list of models; the app's own Ollama is started first when it is there but not running. */
+  async function tags(): Promise<Set<unknown> | null> {
     const installed = await names('tags')
+    if (installed || installing || !runtime?.installed() || !(await runtime.start()))
+      return installed
+    return names('tags')
+  }
+
+  async function status(): Promise<LocalLlmStatusDTO[]> {
+    const installed = await tags()
+    // Ollama lists a model once it has all of it, even when the end of its answer is late or lost.
+    for (const [id, download] of downloads)
+      if (installed?.has(id) && download.percent >= 99) {
+        downloads.delete(id)
+        download.abort.abort()
+        if (wanted === id) void load(id)
+      }
+    const canInstall = installed === null && !!runtime?.bytes && !runtime.installed()
     const some = LOCAL_MODELS.some(({ id }) => installed?.has(id))
     const inMemory = some ? await names('ps') : null
     return LOCAL_MODELS.map(({ id, name, bytes }): LocalLlmStatusDTO => {
       const model = { id, model: name, bytes }
       const download = downloads.get(id)
-      if (download) return { ...model, state: 'downloading', percent: download.percent }
+      if (download)
+        return {
+          ...model,
+          state: 'downloading',
+          percent: download.percent,
+          ...(download.withRuntime ? { runtimeBytes: runtimeBytes.total } : {})
+        }
+      if (canInstall) {
+        const problem = problems.get(id)
+        return {
+          ...model,
+          state: 'not-installed',
+          runtimeBytes: runtimeBytes.total,
+          ...(problem ? { problem } : {})
+        }
+      }
       if (installed === null) return { ...model, state: 'no-runtime' }
       if (installed.has(id)) {
         const memory = loading.has(id) ? 'loading' : inMemory?.has(id) ? 'loaded' : 'empty'
@@ -213,22 +255,56 @@ export function createLocalLlm(deps: LocalLlmDeps = {}): LocalLlm {
       total,
       completed: typeof completed === 'number' ? Math.min(completed, total) : 0
     })
+    refresh(current)
+  }
+
+  function refresh(current: Download): void {
     const files = [...current.files.values()]
-    const done = files.reduce((sum, file) => sum + file.completed, 0)
-    const all = files.reduce((sum, file) => sum + file.total, 0)
+    let done = files.reduce((sum, file) => sum + file.completed, 0)
+    let all = files.length ? files.reduce((sum, file) => sum + file.total, 0) : current.expected
+    if (current.withRuntime) {
+      done += runtimeBytes.done
+      all += runtimeBytes.total
+    }
+    if (all <= 0) return
     current.percent = Math.max(current.percent, Math.min(99, Math.floor((done / all) * 100)))
+  }
+
+  /** Downloads Ollama of the app's own once, for all the models that wait for it, and starts it. */
+  async function getRuntime(current: Download): Promise<void> {
+    if (!runtime) throw new Error('no Ollama')
+    if (!installing) {
+      const abort = new AbortController()
+      runtimeBytes.done = 0
+      const done = runtime
+        .install((bytes, total) => {
+          runtimeBytes.done = bytes
+          runtimeBytes.total = total
+          for (const download of downloads.values()) if (download.withRuntime) refresh(download)
+        }, abort.signal)
+        .finally(() => (installing = null))
+      installing = { done, abort }
+    }
+    await installing.done
+    if (current.abort.signal.aborted) return
+    if (!(await runtime.start())) throw new Error('Ollama did not start')
   }
 
   async function pull(model: LocalModelId, current: Download): Promise<void> {
     try {
+      if (current.withRuntime) await getRuntime(current)
+      if (current.abort.signal.aborted) return
       const res = await call('POST', '/api/pull', { model }, current.abort.signal)
       if (!res.body) throw new Error('empty answer')
       let finished = false
       for await (const line of jsonLines(res.body)) {
         if (!isRecord(line)) continue
         if (typeof line['error'] === 'string') throw new Error(line['error'])
-        if (line['status'] === 'success') finished = true
-        else progress(current, line)
+        if (line['status'] === 'success') {
+          finished = true
+          break
+        }
+        progress(current, line)
       }
       if (!finished) throw new Error('the download ended early')
       if (wanted === model && downloads.get(model) === current) void load(model)
@@ -359,7 +435,7 @@ export function createLocalLlm(deps: LocalLlmDeps = {}): LocalLlm {
 
     async test(model, question) {
       const startedAt = Date.now()
-      const installed = await names('tags')
+      const installed = await tags()
       if (!installed) return { ok: false, reason: 'no-runtime' }
       if (!installed.has(model) || downloads.has(model))
         return { ok: false, reason: 'not-installed' }
@@ -385,10 +461,19 @@ export function createLocalLlm(deps: LocalLlmDeps = {}): LocalLlm {
 
     async download(model) {
       if (downloads.has(model)) return status()
-      const installed = await names('tags')
-      if (!installed || installed.has(model) || downloads.has(model)) return status()
+      const installed = await tags()
+      const withRuntime = installed === null && !!runtime?.bytes && !runtime.installed()
+      if ((!installed && !withRuntime) || installed?.has(model) || downloads.has(model))
+        return status()
       problems.delete(model)
-      const download: Download = { abort: new AbortController(), files: new Map(), percent: 0 }
+      const expected = LOCAL_MODELS.find(({ id }) => id === model)?.bytes ?? 0
+      const download: Download = {
+        abort: new AbortController(),
+        files: new Map(),
+        percent: 0,
+        expected,
+        withRuntime
+      }
       downloads.set(model, download)
       void pull(model, download)
       return status()
@@ -397,6 +482,9 @@ export function createLocalLlm(deps: LocalLlmDeps = {}): LocalLlm {
     async cancelDownload(model) {
       downloads.get(model)?.abort.abort()
       downloads.delete(model)
+      // Nobody waits for Ollama any more.
+      if (installing && ![...downloads.values()].some(({ withRuntime }) => withRuntime))
+        installing.abort.abort()
       return status()
     },
 

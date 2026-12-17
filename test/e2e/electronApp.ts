@@ -192,6 +192,7 @@ export async function launchApp(o: LaunchOptions): Promise<ElectronApp> {
       ...process.env,
       XDG_CONFIG_HOME: o.configHome,
       VOICE_CALENDAR_OLLAMA_URL: 'http://127.0.0.1:9', // never the Ollama of the person running the tests
+      VOICE_CALENDAR_OLLAMA_DOWNLOAD_URL: 'http://127.0.0.1:9/ollama.tar.zst', // nor 1.7 GB from GitHub
       ...o.env
     },
     stdio: ['ignore', 'pipe', 'pipe']

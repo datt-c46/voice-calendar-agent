@@ -747,6 +747,8 @@ export const zh: Messages = {
         about: (size: string, model: string): string => `${size} · ${model}`,
         noRuntime: '下载并运行以下模型的免费应用。请安装或打开 Ollama，这里会自动识别。',
         getRuntime: '下载 Ollama',
+        withRuntime: (size: string): string =>
+          `第一次下载时，应用会同时下载在本机运行模型的 Ollama（${size}）。`,
         download: '下载',
         progress: (percent: number, done: string, size: string): string =>
           `正在下载：${percent}%（${done} / ${size}）`,
