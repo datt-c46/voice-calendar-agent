@@ -1,46 +1,48 @@
-appId: com.electron.app
+appId: com.datt-c46.voice-calendar-agent
 productName: voice-calendar-agent
+copyright: datt-c46
 directories:
   buildResources: build
+# Only what the app runs on; the packages in "dependencies" are added by electron-builder, but for those that Vite has
+# already put into out/renderer. No .env ever gets in.
 files:
-  - '!**/.vscode/*'
-  - '!src/*'
-  - '!electron.vite.config.{js,ts,mjs,cjs}'
-  - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
-  - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
-  - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
-  # Piper models are served by voice-backend now; keep the files in the repo (copy them to PIPER_MODELS_DIR)
-  - '!resources/models/**'
-  - '!test/**'
+  - out/**
+  - package.json
+  - resources/icon.png
+  - resources/calendar.png
+  - resources/stt-vi/**
+  - resources/kws-en-zh/**
+  - '!node_modules/{@ricky0123,onnxruntime-web,onnxruntime-common,@protobufjs,protobufjs}/**'
+  - '!node_modules/{flatbuffers,guid-typescript,long,platform,@types,undici-types}/**'
 asarUnpack:
   - resources/**
+npmRebuild: false
 win:
   executableName: voice-calendar-agent
+  target: nsis
 nsis:
   artifactName: ${name}-${version}-setup.${ext}
-  shortcutName: ${productName}
-  uninstallDisplayName: ${productName}
+  shortcutName: Voice Calendar Agent
+  uninstallDisplayName: Voice Calendar Agent
   createDesktopShortcut: always
 mac:
-  entitlementsInherit: build/entitlements.mac.plist
   extendInfo:
-    - NSCameraUsageDescription: Application requests access to the device's camera.
-    - NSMicrophoneUsageDescription: Application requests access to the device's microphone.
-    - NSDocumentsFolderUsageDescription: Application requests access to the user's Documents folder.
-    - NSDownloadsFolderUsageDescription: Application requests access to the user's Downloads folder.
+    - NSMicrophoneUsageDescription: The assistant listens to what you say.
   notarize: false
 dmg:
   artifactName: ${name}-${version}.${ext}
 linux:
-  target:
-    - AppImage
-    - snap
-    - deb
-  maintainer: electronjs.org
-  category: Utility
-appImage:
-  artifactName: ${name}-${version}.${ext}
-npmRebuild: false
-publish:
-  provider: generic
-  url: https://example.com/auto-updates
+  target: deb
+  executableName: voice-calendar-agent
+  artifactName: ${name}-${version}-${arch}.${ext}
+  maintainer: datt-c46 <datt-c46@users.noreply.github.com>
+  synopsis: Voice calendar assistant
+  category: Office
+  syncDesktopName: true
+  desktop:
+    entry:
+      Name: Voice Calendar Agent
+      Name[vi]: Trợ lý Lịch nói
+      Comment: Voice calendar assistant
+# The installers are attached to the release by .github/workflows/release.yml.
+publish: null

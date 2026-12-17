@@ -1,0 +1,79 @@
+# A tag such as v1.0.0 makes a release with an installer for Windows (.exe) and one for Ubuntu (.deb).
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: --linux deb
+            file: dist/*.deb
+          - os: windows-latest
+            target: --win nsis
+            file: dist/*-setup.exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.10.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: The tag is the version of the app
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm stt:model
+      - run: pnpm typecheck
+      - run: pnpm test
+        if: runner.os == 'Linux'
+      - run: pnpm exec electron-vite build
+      - run: pnpm exec electron-builder ${{ matrix.target }} --publish never
+
+      - name: Install it and open it (Ubuntu)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb ./dist/*.deb
+          xvfb-run -a node scripts/check-package.mjs /opt/voice-calendar-agent/voice-calendar-agent
+      - name: Install it and open it (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Start-Process (Get-Item dist/*-setup.exe) -ArgumentList '/S' -Wait
+          node scripts/check-package.mjs "$env:LOCALAPPDATA/Programs/voice-calendar-agent/voice-calendar-agent.exe"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer-${{ runner.os }}
+          path: ${{ matrix.file }}
+          if-no-files-found: error
+
+  release:
+    needs: installer
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: installers
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" installers/* --title "Trợ lý Lịch nói $GITHUB_REF_NAME" --notes-file "docs/releases/$GITHUB_REF_NAME.md"
+        env:
+          GH_TOKEN: ${{ github.token }}

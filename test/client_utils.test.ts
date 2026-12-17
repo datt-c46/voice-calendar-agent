@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, it } from 'node:test'
 import { describeError, parseIpcError } from '../src/shared/errors'
 import { DEFAULT_BACKEND_URL, resolveBackendConfig } from '../src/main/backend/config'
-import { parseEnvFile } from '../src/main/envConfig'
+import { loadEnvConfig, parseEnvFile } from '../src/main/envConfig'
 import { chunkTextForTts } from '../src/renderer/src/services/tts/piperProvider'
 import { spokenReply } from '../src/renderer/src/services/tts/responseFormatter'
 import {
@@ -83,6 +86,34 @@ describe('parseEnvFile', () => {
       VOICE_BACKEND_URL: 'http://localhost:4000',
       VOICE_BACKEND_DEV_EMAIL: 'dev@example.com'
     })
+  })
+})
+
+describe('loadEnvConfig', () => {
+  it('takes a key from the environment, then from the first file that has it', (t) => {
+    const folder = mkdtempSync(join(tmpdir(), 'vca-env-'))
+    t.after(() => rmSync(folder, { recursive: true, force: true }))
+    const file = (name: string, content: string): string => {
+      writeFileSync(join(folder, name), content)
+      return join(folder, name)
+    }
+    const files = [
+      join(folder, 'missing.env'),
+      file('project.env', 'VOICE_BACKEND_URL=http://project:4000'),
+      file(
+        'user.env',
+        'VOICE_BACKEND_URL=http://user:4000\nVOICE_BACKEND_DEV_EMAIL=dev@example.com'
+      )
+    ]
+    const load = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => {
+      loadEnvConfig(files, env)
+      return env
+    }
+    assert.deepEqual(load({}), {
+      VOICE_BACKEND_URL: 'http://project:4000',
+      VOICE_BACKEND_DEV_EMAIL: 'dev@example.com'
+    })
+    assert.equal(load({ VOICE_BACKEND_URL: 'http://env:1' })['VOICE_BACKEND_URL'], 'http://env:1')
   })
 })
 

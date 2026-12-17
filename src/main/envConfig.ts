@@ -26,24 +26,28 @@ export function parseEnvFile(content: string): Record<string, string> {
   return result
 }
 
-/** Loads VOICE_BACKEND_* from the first `.env` found into process.env (real environment variables win). */
-export function loadEnvConfig(): void {
-  const candidatePaths = [
+/** The `.env` files of the app, the one that counts most first. An installed app has no project folder. */
+function envFiles(): string[] {
+  const ofUser = join(app.getPath('userData'), '.env')
+  if (app.isPackaged) return [ofUser]
+  return [
     join(process.cwd(), '.env'),
     join(__dirname, '../../.env'),
     join(__dirname, '../.env'),
-    join(app ? app.getAppPath() : process.cwd(), '.env')
+    join(app.getAppPath(), '.env'),
+    ofUser
   ]
+}
 
-  for (const envPath of candidatePaths) {
-    if (!existsSync(envPath)) continue
+/** Loads VOICE_BACKEND_*: what is in the environment wins, then the first file that has the key. */
+export function loadEnvConfig(files = envFiles(), env: NodeJS.ProcessEnv = process.env): void {
+  for (const file of files) {
+    if (!existsSync(file)) continue
     try {
-      for (const [key, val] of Object.entries(parseEnvFile(readFileSync(envPath, 'utf-8')))) {
-        if (!process.env[key]) process.env[key] = val
-      }
+      for (const [key, value] of Object.entries(parseEnvFile(readFileSync(file, 'utf-8'))))
+        env[key] ||= value
     } catch {
       // Unreadable .env: keep the defaults.
     }
-    break
   }
 }
