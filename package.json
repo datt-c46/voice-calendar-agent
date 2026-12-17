@@ -1,6 +1,6 @@
 {
   "name": "voice-calendar-agent",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Voice calendar assistant in Vietnamese, English and Chinese",
   "main": "./out/main/index.js",
   "author": "datt-c46",
