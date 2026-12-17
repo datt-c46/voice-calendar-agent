@@ -12,13 +12,14 @@ import { after, afterEach, before, describe, it } from 'node:test'
 import { promisify } from 'node:util'
 import { mainHue } from '../../src/renderer/src/look/colour'
 import { MAX_PICTURE_MB } from '../../src/renderer/src/look/pictures'
+import { READABLE } from '../../src/renderer/src/look/legibility'
 import { PALETTE_IDS } from '../../src/renderer/src/look/palettes'
 import { SCENE_IDS, SCENES } from '../../src/renderer/src/look/scenes'
 import { vi } from '../../src/shared/i18n/vi'
 import { startE2EBackend, type E2EBackend } from './backendHarness'
 import { launchApp, type ElectronApp } from './electronApp'
 import { shownTexts } from './legibility'
-import { button, click, element, field, hasText, pressKey, viewport } from './page'
+import { button, click, element, field, hasText, pressKey, settled, viewport } from './page'
 
 const APP_DIR = resolve(__dirname, '../..')
 const hasDisplay =
@@ -223,7 +224,7 @@ describe('appearance (GUI)', { skip: hasDisplay ? false : 'no display', timeout:
     )
   })
 
-  it('blurs it, weakens it, and lets it through the panels, each as far as chosen', async () => {
+  it('blurs it and weakens it, as far as chosen', async () => {
     await open()
     await pick(t.backdrops.leaves)
     await shown('leaves')
@@ -249,15 +250,12 @@ describe('appearance (GUI)', { skip: hasDisplay ? false : 'no display', timeout:
 
     await slide(t.strength, 'Home')
     await app.waitFor(`getComputedStyle(${canvas}).opacity === '0.1'`, 'hardly seen')
-    const faint = Number.parseFloat(await app.evaluate<string>(cssVar('--panel-cover')))
-    assert.ok(faint >= 90, `not clearer through the panels than beside them: ${faint}`)
+    for (const name of ['--box-cover', '--message-cover', '--own-cover']) {
+      const faint = Number.parseFloat(await app.evaluate<string>(cssVar(name)))
+      assert.ok(faint >= 90, `not clearer through it than beside it: ${name} ${faint}`)
+    }
     await slide(t.strength, 'End')
     await app.waitFor(`getComputedStyle(${canvas}).opacity === '1'`, 'fully seen')
-
-    await slide(t.glass, 'Home')
-    await app.waitFor(`${cssVar('--panel-cover')} === '100.0%'`, 'solid panels')
-    await slide(t.glass, 'End')
-    await app.waitFor(`parseFloat(${cssVar('--panel-cover')}) < 60`, 'clear panels')
   })
 
   it('takes a picture of the user, kept on this machine only', async () => {
@@ -302,11 +300,81 @@ describe('appearance (GUI)', { skip: hasDisplay ? false : 'no display', timeout:
     await close()
   })
 
+  it('shows through the boxes and through the messages, each by itself as far as chosen', async () => {
+    await open()
+    await choose(
+      await paint(
+        'blue.png',
+        1280,
+        800,
+        `context.fillStyle = '#2f5fd0'; context.fillRect(0, 0, 1280, 800)`
+      )
+    )
+    await app.waitFor(`Math.abs(${STORED}.pictureHue - 263) < 10`, 'a picture in one colour')
+    await close()
+    await app.typeCommand('Ngày mai tôi có lịch gì?')
+    await app.waitFor(element('.chat-message.assistant .intent-tag'), 'an answer')
+    const places = {
+      box: ['.app-header', '.voice-card', '.agenda-panel', '.suggestions-container'],
+      message: ['.chat-message.user .message-box', '.chat-message.assistant .message-bubble']
+    }
+    /** Where the last of them shows its ground and no text: in the lower left corner. */
+    const ground = (selector: string): Promise<number[]> =>
+      app.evaluate(`(() => {
+        const { left, bottom } = [...document.querySelectorAll('${selector}')].at(-1).getBoundingClientRect()
+        return [Math.round(left + 5), Math.round(bottom - 5)]
+      })()`)
+    const drawn = async (): Promise<Record<string, number[]>> => {
+      await settled(app)
+      const { data } = await app.cdp<{ data: string }>('Page.captureScreenshot', { format: 'png' })
+      const colours: Record<string, number[]> = {}
+      for (const selector of Object.values(places).flat()) {
+        const [x, y] = await ground(selector)
+        colours[selector] = await app.evaluate(`(async () => {
+          const image = new Image()
+          image.src = 'data:image/png;base64,${data}'
+          await image.decode()
+          const context = new OffscreenCanvas(1, 1).getContext('2d')
+          context.drawImage(image, ${-x}, ${-y})
+          return [...context.getImageData(0, 0, 1, 1).data]
+        })()`)
+      }
+      return colours
+    }
+    const set = async (label: string, key: 'Home' | 'End'): Promise<void> => {
+      await open()
+      await slide(label, key)
+      await close()
+    }
+    await set(t.boxGlass, 'Home')
+    await set(t.messageGlass, 'Home')
+    await app.waitFor(`${cssVar('--box-cover')} === '100.0%'`, 'solid boxes')
+    const solid = await drawn()
+    const changed = (now: Record<string, number[]>, selector: string): boolean =>
+      Math.hypot(...now[selector].map((value, i) => value - solid[selector][i])) > 12
+    for (const [label, clear, others] of [
+      [t.boxGlass, places.box, places.message],
+      [t.messageGlass, places.message, places.box]
+    ] as const) {
+      await set(label, 'End')
+      const now = await drawn()
+      for (const one of clear) assert.ok(changed(now, one), `${one} lets the picture through`)
+      for (const one of others) assert.ok(!changed(now, one), `${one} stays as it is`)
+      await set(label, 'Home')
+    }
+    await app.waitFor(`${cssVar('--message-outline')} === 'none'`, 'no outline without a need')
+
+    await open()
+    const blue = await app.evaluate<string>(`${STORED}.pictureId`)
+    await choose(await squares())
+    await app.waitFor(`${STORED}.pictureId !== ${JSON.stringify(blue)}`, 'the worst picture again')
+    await close()
+  })
+
   it('keeps every text easy to read over the worst picture', async () => {
     await open()
     await pick(t.palettes.jade)
     await slide(t.blur, 'Home')
-    await slide(t.glass, 'End')
     await slide(t.strength, 'End')
     await close()
     const check = async (state: string): Promise<void> => {
@@ -317,7 +385,7 @@ describe('appearance (GUI)', { skip: hasDisplay ? false : 'no display', timeout:
     }
     const look = (theme: 'light' | 'dark', palette: string): Promise<unknown> =>
       app.evaluate(
-        `localStorage.setItem('voice-calendar-device', JSON.stringify({ ...${STORED}, theme: '${theme}', palette: '${palette}' }))`
+        `localStorage.setItem('voice-calendar-device', JSON.stringify({ ...${STORED}, theme: '${theme}', palette: '${palette}', boxGlass: ${READABLE}, messageGlass: ${READABLE} }))`
       )
     const reload = async (): Promise<void> => {
       const origin = await app.evaluate<number>('performance.timeOrigin')
@@ -338,7 +406,7 @@ describe('appearance (GUI)', { skip: hasDisplay ? false : 'no display', timeout:
         }
         await viewport(app, 1280, 800)
         await app.typeCommand('Ngày mai tôi có lịch gì?')
-        await app.waitFor(`${element('.chat-message.assistant .intent-tag')}`, 'an answer')
+        await app.waitFor(element('.chat-message.assistant .intent-tag'), 'an answer')
         for (const width of [1280, 360]) {
           await viewport(app, width, 800)
           await check(`an answer, ${theme}, ${palette}, ${width} px`)

@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { after, afterEach, before, describe, it } from 'node:test'
 import { promisify } from 'node:util'
-import { LOCAL_MODEL } from '../../src/main/llm/localLlm'
+import { DEFAULT_LOCAL_MODEL } from '../../src/shared/localModels'
 import type { ConversationMessage, ConversationSummary } from '../../src/shared/backend'
 import { vi } from '../../src/shared/i18n/vi'
 import { startFakeOllama, type FakeOllama } from '../helpers/fakeOllama'
@@ -577,7 +577,7 @@ describe(
 
     it('has the model on this computer name them when that one is in use', async () => {
       const title = 'Đá bóng cùng lớp'
-      ollama.installed.add(LOCAL_MODEL.id)
+      ollama.installed.add(DEFAULT_LOCAL_MODEL)
       ollama.answer = JSON.stringify({ titles: [{ conversation: 1, title }] })
       await backend.saveGeminiKey(email)
       const asked = backend.gemini.calls.length

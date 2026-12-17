@@ -9,7 +9,8 @@ import { after, before, describe, it } from 'node:test'
 import { createBackendApi } from '../../src/main/backend/api'
 import { BackendClient } from '../../src/main/backend/backend-client'
 import { resolveBackendConfig } from '../../src/main/backend/config'
-import { createLocalLlm, LOCAL_MODEL } from '../../src/main/llm/localLlm'
+import { createLocalLlm } from '../../src/main/llm/localLlm'
+import { DEFAULT_LOCAL_MODEL } from '../../src/shared/localModels'
 import { createLocalSpeech } from '../../src/main/speech/localSpeech'
 import { keywordTokens } from '../../src/main/speech/keywords'
 import { SherpaKeywordSpotter } from '../../src/main/speech/sherpaKeywordSpotter'
@@ -79,6 +80,7 @@ describe('voice-backend end-to-end (API)', { timeout: 180_000 }, () => {
       api: createBackendApi(c),
       desktop: {
         info: { version: 'e2e', windowControls: false },
+        system: 'e2e',
         applyWindowSettings: () => ({ shortcutActive: false }),
         showWindow: () => undefined,
         saveFile: async (_name, content) => {
@@ -221,10 +223,10 @@ describe('voice-backend end-to-end (API)', { timeout: 180_000 }, () => {
     })
 
     it('goes on with its own rules when the model on this computer is of no use', async () => {
-      ollama.installed.add(LOCAL_MODEL.id)
+      ollama.installed.add(DEFAULT_LOCAL_MODEL)
       ollama.answer = 'nonsense'
       const ask = (text: string): ReturnType<typeof handlers.executeCommand> =>
-        handlers.executeCommand({ text, useLocalLlm: true })
+        handlers.executeCommand({ text, localModel: DEFAULT_LOCAL_MODEL })
       const r = await ask('Cho tôi xem lịch ngày mai, nhanh nhé')
       assert.equal(r.intent, 'LIST_EVENTS', r.message)
       assert.equal((await ask('Ngày mai tôi có lịch gì?')).intent, 'LIST_EVENTS')
@@ -378,13 +380,20 @@ describe('voice-backend end-to-end (API)', { timeout: 180_000 }, () => {
     })
 
     it('hands out a copy of everything but the secrets', async () => {
+      const details = await handlers.getFeedbackDetails(null)
+      assert.ok(details.errors.length > 0, 'what went wrong in the tests above')
+      await handlers.sendFeedback({ kind: 'bug', message: 'Không nghe được', withDetails: true })
       assert.equal(await handlers.exportData(), true)
       const copy = exported.at(-1) as {
         user: { email: string }
         events: { summary: string }[]
         conversations: { messages: unknown[] }[]
+        feedback: unknown[]
       }
       assert.equal(copy.user.email, email)
+      assert.partialDeepStrictEqual(copy.feedback, [
+        { kind: 'bug', message: 'Không nghe được', details }
+      ])
       assert.ok(copy.events.some(({ summary }) => summary === 'Học nhóm'))
       assert.ok(copy.conversations.some(({ messages }) => messages.length > 1))
       const all = JSON.stringify(copy)

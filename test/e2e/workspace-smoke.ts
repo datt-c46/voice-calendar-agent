@@ -14,6 +14,7 @@ import { smokeEditor } from './editorSmoke'
 import { launchApp, type ElectronApp } from './electronApp'
 import { smokeEventForm } from './eventFormSmoke'
 import { button, choose, click, element, field, fill, hasText, pressKey, viewport } from './page'
+import { DEFAULT_WAKE_PHRASES } from '../../src/shared/wakePhrase'
 import {
   answer,
   archiveId,
@@ -459,7 +460,7 @@ async function smokeSettings(
   const tabs = Object.keys(t.tabs) as (keyof typeof t.tabs)[]
   let shown: Messages = vi
   for (const [lang, messages, expectedPhrase] of [
-    ['en', en, 'Hey calendar'],
+    ['en', en, DEFAULT_WAKE_PHRASES.en],
     ['zh', zh, '你好日历'],
     ['vi', vi, 'Trợ lý ơi']
   ] as const) {

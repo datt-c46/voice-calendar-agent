@@ -15,6 +15,8 @@ export interface LaunchOptions {
   env: Record<string, string>
   /** WAV played as the microphone (looped). Silence when omitted: a test never opens the real microphone. */
   fakeMicWav?: string
+  /** Start like somebody who opens the app for the first time: with the tour for new users over it. */
+  newUser?: boolean
 }
 
 export interface ElectronApp {
@@ -65,6 +67,13 @@ const KEEP_NOTICES = `(() => {
       window.notices.push(Object.assign(this, { title, ...options, at: Date.now() }))
     }
   }
+})()`
+
+/** Before the page is drawn: the user has seen the tour, which would lie over all that a test clicks. */
+const TOUR_SEEN = `(() => {
+  const key = 'voice-calendar-device'
+  const stored = JSON.parse(localStorage.getItem(key) ?? '{}')
+  if (!stored.tourSeen) localStorage.setItem(key, JSON.stringify({ ...stored, tourSeen: true }))
 })()`
 
 /** One second without a sound. */
@@ -226,6 +235,17 @@ export async function launchApp(o: LaunchOptions): Promise<ElectronApp> {
   const evaluate = <T>(expression: string): Promise<T> => evaluateWith<T>(send, expression)
   await send('Page.addScriptToEvaluateOnNewDocument', { source: KEEP_NOTICES })
   await evaluate(KEEP_NOTICES)
+  if (!o.newUser) {
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: TOUR_SEEN })
+    const firstLoad = await evaluate<number>('performance.timeOrigin')
+    await send('Page.reload')
+    const loadedAgain = `performance.timeOrigin !== ${firstLoad} && document.readyState === 'complete'`
+    // While the page changes there is nothing to ask.
+    for (let i = 0; !(await evaluate<boolean>(loadedAgain).catch(() => false)); i++) {
+      if (i === 400) throw new Error('the page did not load again')
+      await sleep(50)
+    }
+  }
 
   let main: Promise<{ send: SendCdp; close: () => void }> | undefined
   const connectMain = (): NonNullable<typeof main> => {

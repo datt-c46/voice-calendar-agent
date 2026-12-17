@@ -19,6 +19,7 @@ import { vi } from '../../src/shared/i18n/vi'
 import { PROVIDERS, type LlmProvider } from '../../src/shared/llmProviders'
 import { DEFAULT_WAKE_PHRASES } from '../../src/shared/wakePhrase'
 import { startFakeOllama, type FakeOllama } from '../helpers/fakeOllama'
+import { LOCAL_MODELS } from '../../src/shared/localModels'
 import { SOUND_PRINTS, soundPrint } from '../helpers/soundPrint'
 import { startE2EBackend, type E2EBackend } from './backendHarness'
 import { launchApp, type ElectronApp } from './electronApp'
@@ -31,6 +32,9 @@ const hasDisplay =
   process.platform !== 'linux' || !!process.env['DISPLAY'] || !!process.env['WAYLAND_DISPLAY']
 
 type Tab = keyof Messages['settings']['tabs']
+const { version } = JSON.parse(readFileSync(join(APP_DIR, 'package.json'), 'utf8')) as {
+  version: string
+}
 const t = vi.settings
 const WINDOW = 'electron.BrowserWindow.getAllWindows()[0]'
 
@@ -203,7 +207,7 @@ describe('settings (GUI)', { skip: hasDisplay ? false : 'no display', timeout: 3
     if (failures === 0) rmSync(work, { recursive: true, force: true })
   })
 
-  it('has eight tabs that the keyboard can walk through', async () => {
+  it('has nine tabs that the keyboard can walk through', async () => {
     await click(app, button(vi.header.settings, '.app-header'), 'settings')
     const focused = `document.activeElement.matches('.settings-tab[aria-selected=true]') && document.activeElement.innerText.trim()`
     const names = Object.values(t.tabs)
@@ -633,11 +637,30 @@ describe('settings (GUI)', { skip: hasDisplay ? false : 'no display', timeout: 3
     backend.gemini.textAnswer = ''
   })
 
-  it('AI: the model on this computer is downloaded, used, turned off and deleted', async () => {
+  it('AI: the models on this computer are downloaded, used, changed, turned off and deleted', async () => {
     const { local } = t.ai
+    /** The row of a model in the list. */
+    const row = (model: string): string =>
+      `[...document.querySelectorAll('.settings-panels .settings-row')]
+        .find(el => el.querySelector('.settings-label')?.innerText === ${JSON.stringify(model)})`
+    const inRow = (model: string, label: string): string =>
+      `[...${row(model)}.querySelectorAll('button')].find(el => el.innerText.trim() === ${JSON.stringify(label)})`
+    const QWEN = 'Qwen3.5 4B'
+    const SMALL = 'Qwen3.5 2B'
     const joke = 'Kể cho tôi nghe một câu chuyện cười đi'
     await open('ai')
-    await press(local.download)
+    await app.waitFor(row(QWEN), 'the list of models')
+    // Every model says how large it is, and can be downloaded with one click.
+    const gigabytes = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 })
+    for (const { name, bytes } of LOCAL_MODELS) {
+      const size = `${gigabytes.format(bytes / 1e9)} GB`
+      assert.ok(
+        await app.evaluate(`${row(name)}.innerText.includes(${JSON.stringify(size)})`),
+        name
+      )
+      assert.ok(await app.evaluate(`${inRow(name, local.download)} !== undefined`), name)
+    }
+    await click(app, inRow(QWEN, local.download), 'download')
     await app.waitFor(hasText(local.progress(0, '0 GB', '3,3 GB')), 'the download starts')
     ollama.advance(0.42)
     await app.waitFor(
@@ -651,10 +674,10 @@ describe('settings (GUI)', { skip: hasDisplay ? false : 'no display', timeout: 3
     await open('ai')
     await app.waitFor(`${element('[role=progressbar]')}?.ariaValueNow === '42'`, 'still at 42 %')
     await press(local.cancelDownload)
-    await app.waitFor(button(local.download, '.settings-panels'), 'cancelled')
+    await app.waitFor(inRow(QWEN, local.download), 'cancelled')
 
     // Closing the settings does not stop it, and it is turned on at the end.
-    await press(local.download)
+    await click(app, inRow(QWEN, local.download), 'download')
     await app.waitFor(`${element('[role=progressbar]')}`, 'downloading again')
     await close()
     ollama.finish()
@@ -665,8 +688,8 @@ describe('settings (GUI)', { skip: hasDisplay ? false : 'no display', timeout: 3
     // Anybody sees which model answers from now on, and is told that it changed.
     const badge = element('.model-badge')
     await app.waitFor(
-      `${badge}?.dataset.model === 'local' && ${badge}.innerText.includes('Qwen3.5 4B') &&
-        ${hasText(vi.model.toLocal('Qwen3.5 4B'))}`,
+      `${badge}?.dataset.model === 'local' && ${badge}.innerText.includes('${QWEN}') &&
+        ${hasText(vi.model.toLocal(QWEN))}`,
       'the badge of the local model'
     )
     ollama.answer = JSON.stringify({ intent: 'CHAT', confidence: 0.9, language: 'vi' })
@@ -678,7 +701,7 @@ describe('settings (GUI)', { skip: hasDisplay ? false : 'no display', timeout: 3
     assert.equal(ollama.talks.length, 1)
     const answeredBy = `[...document.querySelectorAll('.chat-message.assistant')].at(-1).querySelector('.answered-by')`
     assert.deepEqual(await app.evaluate(`[${answeredBy}.innerText, ${answeredBy}.dataset.model]`), [
-      'Qwen3.5 4B',
+      QWEN,
       'local'
     ])
     // What the model gets wrong, plain commands and courtesies do not depend on it.
@@ -717,9 +740,6 @@ describe('settings (GUI)', { skip: hasDisplay ? false : 'no display', timeout: 3
     await app.waitFor(`${engine('local')}.checked && ${hasText(local.on)}`, 'on again')
     for (let i = 0; i < 100 && !ollama.loaded; i++) await new Promise((ok) => setTimeout(ok, 50))
     assert.equal(ollama.loaded, true, 'loaded when turned on')
-    await close()
-    await app.waitFor(hasText(vi.model.toLocal('Qwen3.5 4B')), 'told after the settings are closed')
-    await open('ai')
     await click(app, engine('cloud'), 'Cloud')
     await app.waitFor(`!${engine('local')}.checked && ${hasText(local.off)}`, 'off again')
     await close()
@@ -730,10 +750,44 @@ describe('settings (GUI)', { skip: hasDisplay ? false : 'no display', timeout: 3
     assert.equal((await ask(joke)).intent, 'UNKNOWN')
     assert.equal(questions(), 2)
 
+    // A second one is downloaded while the first one answers, and takes over only when it is told to.
     await open('ai')
-    await press(local.removeButton)
+    await click(app, engine('local'), 'Local')
+    await app.waitFor(`${engine('local')}.checked && ${hasText(local.on)}`, 'the first one answers')
+    await click(app, inRow(SMALL, local.download), 'download another one')
+    await app.waitFor(hasText(local.progressHintOther), 'it waits for its turn')
+    ollama.finish()
+    await app.waitFor(inRow(SMALL, local.use), 'downloaded')
+    assert.ok(await app.evaluate(hasText(local.test(QWEN))), 'the first one is still in use')
+    await click(app, inRow(SMALL, local.use), 'use the other one')
+    await app.waitFor(
+      `${inRow(QWEN, local.use)} && !${inRow(SMALL, local.use)} && ${hasText(local.test(SMALL))}`,
+      'changed'
+    )
+    await close()
+    await app.waitFor(
+      `${badge}.innerText.includes('${SMALL}') && ${hasText(vi.model.toLocal(SMALL))}`,
+      'told which one answers now'
+    )
+    const only = (): boolean => [...ollama.inMemory].join() === 'qwen3.5:2b'
+    for (let i = 0; i < 100 && !only(); i++) await new Promise((ok) => setTimeout(ok, 50))
+    assert.deepEqual([...ollama.inMemory], ['qwen3.5:2b'], 'only the one in use is in memory')
+    ollama.answer = JSON.stringify({ intent: 'CHAT', confidence: 0.9, language: 'vi' })
+    assert.equal((await ask(joke)).intent, 'CHAT')
+    assert.equal(ollama.talks.at(-1)?.['model'], 'qwen3.5:2b')
+
+    // Deleting one leaves the other: it can be chosen at the top with one click.
+    await open('ai')
+    await click(app, inRow(SMALL, local.removeButton), 'delete')
     await confirm(local.removeButton)
-    await app.waitFor(button(local.download, '.settings-panels'), 'deleted')
+    await app.waitFor(inRow(SMALL, local.download), 'deleted')
+    assert.deepEqual([...ollama.installed], ['qwen3.5:4b'])
+    await app.waitFor(`!${engine('local')}.checked && !${engine('local')}.disabled`, 'off')
+    await click(app, engine('local'), 'Local')
+    await app.waitFor(`${engine('local')}.checked && ${hasText(local.test(QWEN))}`, 'the first one')
+    await click(app, inRow(QWEN, local.removeButton), 'delete')
+    await confirm(local.removeButton)
+    await app.waitFor(inRow(QWEN, local.download), 'deleted as well')
     assert.equal(ollama.installed.size, 0)
     await ollama.close()
     await close()
@@ -807,11 +861,120 @@ describe('settings (GUI)', { skip: hasDisplay ? false : 'no display', timeout: 3
     assert.ok(await app.evaluate(`!!${dialogOpen} && ${hasText(t.calendar.googleOff)}`))
   })
 
+  it('main window: a click folds a card of the right column into one line, and unfolds it', async () => {
+    const cards = {
+      voice: { card: '.voice-card', title: vi.voice.title, inside: '.vad-subtext' },
+      agenda: { card: '.agenda-panel', title: vi.agenda.title, inside: '.agenda-body' },
+      samples: {
+        card: '.suggestions-container',
+        title: vi.samples.title,
+        inside: '.suggestion-chip'
+      }
+    }
+    const height = (card: string): string => `${element(card)}.getBoundingClientRect().height`
+    const shown = (card: string, inside: string): string =>
+      `!!${element(`${card} ${inside}`)}?.getClientRects().length`
+    const title = (card: string): string => element(`${card} .fold-btn`)
+    const kept = `JSON.parse(localStorage.getItem('voice-calendar-device')).folded.join()`
+    if (await app.evaluate(`!!${dialogOpen}`)) await close()
+    for (const { card, title: name, inside } of Object.values(cards)) {
+      assert.equal(await app.evaluate(`${title(card)}.innerText.trim()`), name)
+      assert.equal(await app.evaluate(shown(card, inside)), true, card)
+      await click(app, title(card), `fold ${card}`)
+      await app.waitFor(`${height(card)} <= 46 && !${shown(card, inside)}`, `${card} is one line`)
+      assert.equal(await app.evaluate(`${title(card)}.getAttribute('aria-expanded')`), 'false')
+    }
+    assert.equal(await app.evaluate(kept), Object.keys(cards).join())
+    // The line still tells what matters.
+    assert.equal(
+      await app.evaluate(`${element('.voice-card .vad-main-text')}.offsetWidth > 0`),
+      true
+    )
+    assert.match(
+      await app.evaluate<string>(`${element('.agenda-count')}.innerText`),
+      /lịch sắp tới$/
+    )
+
+    for (const { card, inside } of Object.values(cards)) {
+      await click(app, title(card), `unfold ${card}`)
+      await app.waitFor(`${height(card)} > 46 && ${shown(card, inside)}`, `${card} is back`)
+    }
+    assert.equal(await app.evaluate(kept), '')
+  })
+
+  it('feedback: a problem is sent with what is shown, and nothing typed gets lost', async () => {
+    const f = t.feedback
+    const text = 'Bấm micro mà không nghe gì.\nThử lại vẫn vậy.'
+    const message = field(f.message)
+    const lines = `[...document.querySelectorAll('.feedback-details li')].map(li => li.innerText)`
+    const sent = async (): Promise<{ kind: string; message: string; details: unknown }[]> =>
+      (
+        await server<{ feedback: { kind: string; message: string; details: unknown }[] }>(
+          '/me/export'
+        )
+      ).feedback
+    await open('feedback')
+    const canSend = `!!${button(f.send, '.settings-panels')}`
+    assert.equal(await app.evaluate(canSend), false, 'nothing to send yet')
+    assert.deepEqual(await app.evaluate(lines), [], 'nothing goes with an idea')
+    // The details need a scroll bar that the idea does without: the form keeps its width all the same.
+    const panels = element('.settings-panels')
+    const scrolls = `${panels}.scrollHeight > ${panels}.clientHeight`
+    const width = `${message}.getBoundingClientRect().width`
+    assert.equal(await app.evaluate(scrolls), false, 'an idea fits in')
+    const before = await app.evaluate<number>(width)
+    await click(app, field(f.kinds.bug), 'a problem')
+    await app.waitFor(`${lines}.length > 1`, 'the details are shown')
+    assert.equal(await app.evaluate(scrolls), true, 'a problem does not')
+    assert.equal(await app.evaluate<number>(width), before, 'the form keeps its width')
+    const shown = await app.evaluate<string[]>(lines)
+    assert.equal(shown[0], `${f.version}: ${version}`)
+    assert.ok(shown[1].startsWith(`${f.system}: ${process.platform} `), shown[1])
+
+    // Without the server the text stays, also while one looks at the app again.
+    await fill(app, message, text)
+    await backend.pause()
+    await press(f.send)
+    await app.waitFor(hasText(vi.errors.BACKEND_UNREACHABLE), 'not sent')
+    await app.waitFor(
+      `(${element('.settings-panel:not([style*=none]) [role=alert]')}.getBoundingClientRect().bottom <=
+        ${element('.settings-panels')}.getBoundingClientRect().bottom)`,
+      'the reason is in view'
+    )
+    await app.waitFor(button(f.copy, '.settings-panels'), 'another way')
+    await backend.restart()
+    await close()
+    await open('feedback')
+    assert.equal(await app.evaluate(`${message}.value`), text)
+    await app.waitFor(`${lines}.some(line => line.includes('sendFeedback'))`, 'what went wrong')
+
+    await press(f.send)
+    await app.waitFor(hasText(f.sent), 'sent')
+    assert.equal(await app.evaluate(`${message}.value`), '')
+    assert.equal(await app.evaluate(`document.activeElement === ${message}`), true)
+    assert.equal(
+      await app.evaluate(`(([said]) => said.getBoundingClientRect().bottom <=
+        ${element('.settings-panels')}.getBoundingClientRect().bottom)(
+          [...document.querySelectorAll('.settings-feedback')].filter(p => p.innerText === ${JSON.stringify(f.sent)}))`),
+      true,
+      'the thanks are in view'
+    )
+    const [first] = await sent()
+    assert.deepEqual([first.kind, first.message], ['bug', text])
+    assert.partialDeepStrictEqual(first.details, { appVersion: version, language: 'vi' })
+
+    // The switch decides, not the kind.
+    await click(app, field(f.details), 'no details')
+    await app.waitFor(`${lines}.length === 0`, 'no details')
+    await fill(app, message, 'Không kèm gì')
+    await press(f.send)
+    await app.waitFor(hasText(f.sent), 'sent')
+    assert.partialDeepStrictEqual((await sent()).at(-1), { message: 'Không kèm gì', details: null })
+    await close()
+  })
+
   it('about: version, server and connection', async () => {
     await open('about')
-    const { version } = JSON.parse(readFileSync(join(APP_DIR, 'package.json'), 'utf8')) as {
-      version: string
-    }
     const row = (label: string): string =>
       `[...document.querySelectorAll('.settings-row')].find(r => r.querySelector('.settings-label')?.innerText === ${JSON.stringify(label)}).innerText`
     assert.ok((await app.evaluate<string>(row(t.about.version))).includes(version))
