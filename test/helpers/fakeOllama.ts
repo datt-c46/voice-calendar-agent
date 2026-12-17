@@ -15,7 +15,8 @@ export interface FakeOllama {
   takenBack: number
   /** Bodies of the requests to read the model into memory, or (`keep_alive` 0) to let it go. */
   loads: Array<Record<string, unknown>>
-  /** The model is in memory. */
+  /** The models in memory, and whether there is one; `loaded = false` empties it. */
+  inMemory: Set<string>
   loaded: boolean
   /** What the model says next. */
   answer: string
@@ -54,16 +55,17 @@ export async function startFakeOllama(): Promise<FakeOllama> {
         case 'GET /api/tags':
           return json(200, { models: [...fake.installed].map((name) => ({ name })) })
         case 'DELETE /api/delete':
+          fake.inMemory.delete(model)
           return fake.installed.delete(model) ? void res.writeHead(200).end() : missing()
         case 'GET /api/ps':
           return json(200, {
-            models: fake.loaded ? [...fake.installed].map((name) => ({ name })) : []
+            models: [...fake.inMemory].map((name) => ({ name }))
           })
         case 'POST /api/chat': {
           if (!fake.installed.has(model)) return missing()
           // The real one does not heed `format` while `think` is off (ollama/ollama#14645).
           if (body['format'] !== undefined) return json(400, { error: 'use /api/generate' })
-          fake.loaded = true
+          fake.inMemory.add(model)
           fake.talks.push(body)
           const message = { role: 'assistant', content: fake.words }
           const said = { message, done: true, done_reason: fake.doneReason }
@@ -81,15 +83,17 @@ export async function startFakeOllama(): Promise<FakeOllama> {
           if (!fake.installed.has(model)) return missing()
           if (body['prompt'] === undefined) {
             fake.loads.push(body)
-            fake.loaded = body['keep_alive'] !== 0
-            const reason = fake.loaded ? 'load' : 'unload'
+            const load = body['keep_alive'] !== 0
+            if (load) fake.inMemory.add(model)
+            else fake.inMemory.delete(model)
+            const reason = load ? 'load' : 'unload'
             setTimeout(
               () => json(200, { response: '', done: true, done_reason: reason }),
               fake.delayMs
             )
             return
           }
-          fake.loaded = true
+          fake.inMemory.add(model)
           fake.chats.push(body)
           const answer = { response: fake.answer, done: true }
           const timer = setTimeout(() => json(200, answer), fake.delayMs)
@@ -114,7 +118,13 @@ export async function startFakeOllama(): Promise<FakeOllama> {
     talks: [],
     takenBack: 0,
     loads: [],
-    loaded: false,
+    inMemory: new Set(),
+    get loaded() {
+      return fake.inMemory.size > 0
+    },
+    set loaded(_) {
+      fake.inMemory.clear()
+    },
     answer: '{}',
     words: 'Xin chào!',
     doneReason: 'stop',

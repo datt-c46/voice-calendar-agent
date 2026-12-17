@@ -661,15 +661,21 @@ export const zh: Messages = {
       local: {
         title: '本机 SLM（本地运行）',
         summary:
-          '在本机运行的小模型，不需要 API 密钥：能理解关于日程的句子，也能聊天、写作、翻译、回答问题，并为您的对话生成简短的标题。因为模型较小，遇到难题时比在线 LLM 更容易出错。',
-        about: (size: string): string =>
-          `只需下载一次（${size}）。消息直接在本机理解，不会发送给任何 AI 服务商。在有独立显卡的电脑上运行最快。`,
-        noRuntime: '需要 Ollama，这是一个运行模型的免费应用。请安装或打开 Ollama，这里会自动识别。',
+          '选择一个小模型，只需下载一次。它在本机运行，不需要 API 密钥，消息不会发送给任何 AI 服务商。因为模型较小，遇到难题时比在线 LLM 更容易出错；在有独立显卡的电脑上运行最快。',
+        models: {
+          'qwen3.5:2b': '最轻，适合配置较低的电脑。长句更容易出错。',
+          'qwen3.5:4b': '推荐：速度与准确度兼顾。',
+          'gemma3:4b': 'Google 的小模型。',
+          'qwen3.5:9b': '这里最大的模型，需要性能较强的电脑。'
+        },
+        about: (size: string, model: string): string => `${size} · ${model}`,
+        noRuntime: '下载并运行以下模型的免费应用。请安装或打开 Ollama，这里会自动识别。',
         getRuntime: '下载 Ollama',
         download: '下载',
         progress: (percent: number, done: string, size: string): string =>
           `正在下载：${percent}%（${done} / ${size}）`,
         progressHint: '可以关闭设置，下载会继续。完成后会自动开启。',
+        progressHintOther: '可以关闭设置，下载会继续。完成后点击“使用”即可换成此模型。',
         cancelDownload: '取消下载',
         problems: {
           'disk-full': '磁盘空间不足，无法下载模型。',
@@ -682,9 +688,11 @@ export const zh: Messages = {
           loading: '正在使用，正在加载到内存…',
           empty: '正在使用。您提问时会加载模型。'
         },
-        off: '已下载。在最上方选择“本地”即可代替在线 LLM。',
+        off: '已下载。',
+        use: '使用',
+        useModel: (model: string): string => `使用 ${model}`,
         instead: '正在使用本地模型。在最上方选择“云端”即可使用在线 LLM。',
-        test: '试用模型',
+        test: (model: string): string => `试用 ${model}`,
         testHint: '在本机向模型提一个简短的问题，使用云端模型时也可以试。',
         testRun: '试一试',
         testing: (model: string): string =>
@@ -696,10 +704,9 @@ export const zh: Messages = {
           'not-installed': '本机还没有这个模型，请先下载。',
           'no-answer': '模型没有回答。请重试，或重新启动 Ollama。'
         },
-        remove: '从本机删除模型',
-        removeHint: (size: string): string =>
-          `可释放约 ${size}。使用同一个 Ollama 的其他应用也将无法使用此模型。`,
-        removeButton: '删除模型',
+        removeHint: (model: string, size: string): string =>
+          `删除 ${model} 可释放约 ${size}。使用同一个 Ollama 的其他应用也将无法使用此模型。`,
+        removeButton: '删除',
         removeFailed: '未能删除模型，请重试。'
       }
     },

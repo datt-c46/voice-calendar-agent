@@ -1,13 +1,11 @@
 /**
- * A language model on the user's own computer, run by Ollama (https://ollama.com). The main process talks to it on
- * loopback, so it is this computer's model even when voice-backend runs somewhere else, and nothing said leaves the
+ * The language models on the user's own computer, run by Ollama (https://ollama.com). The main process talks to it on
+ * loopback, so they are this computer's models even when voice-backend runs somewhere else, and nothing said leaves the
  * machine for it.
  */
 import type { ChatLine, LlmRequest } from '../../shared/backend'
 import type { LocalLlmProblem, LocalLlmStatusDTO, LocalLlmTestDTO } from '../../shared/ipc'
-
-/** The one model on offer: small enough for a laptop, and it answers Vietnamese, English and Chinese. */
-export const LOCAL_MODEL = { id: 'qwen3.5:4b', name: 'Qwen3.5 4B', bytes: 3_320_000_000 } as const
+import { LOCAL_MODELS, type LocalModelId } from '../../shared/localModels'
 
 export const DEFAULT_OLLAMA_URL = 'http://127.0.0.1:11434'
 
@@ -29,8 +27,8 @@ const TEST_KEEP_ALIVE = '1m'
 /** Ollama starts the model again when these change, so loading and asking send the same. */
 const MODEL_OPTIONS = { num_ctx: CONTEXT_TOKENS }
 /**
- * The model comes with a penalty of 1.5 on every word it has used already. It then avoided code, which repeats itself,
- * and put Chinese words into Vietnamese sentences.
+ * Qwen comes with a penalty of 1.5 on every word it has used already. It then avoided code, which repeats itself, and
+ * put Chinese words into Vietnamese sentences.
  */
 const ANSWER_OPTIONS = { ...MODEL_OPTIONS, presence_penalty: 0 }
 
@@ -45,24 +43,29 @@ export type LocalAnswer =
 const INTERRUPTED: LocalAnswer = { installed: true, answer: null, interrupted: true }
 
 export interface LocalLlm {
-  status(): Promise<LocalLlmStatusDTO>
+  /** Of each of `LOCAL_MODELS`, in that order. */
+  status(): Promise<LocalLlmStatusDTO[]>
   /** Starts the download (or goes on with it); `status` tells how far it is. */
-  download(): Promise<LocalLlmStatusDTO>
-  cancelDownload(): Promise<LocalLlmStatusDTO>
-  remove(): Promise<LocalLlmStatusDTO>
+  download(model: LocalModelId): Promise<LocalLlmStatusDTO[]>
+  cancelDownload(model: LocalModelId): Promise<LocalLlmStatusDTO[]>
+  remove(model: LocalModelId): Promise<LocalLlmStatusDTO[]>
   /** `yields`: nobody waits for the answer, so any other question goes first and ends this one. */
-  ask(request: LlmRequest, options?: { yields?: boolean }): Promise<LocalAnswer>
+  ask(
+    model: LocalModelId,
+    request: LlmRequest,
+    options?: { yields?: boolean }
+  ): Promise<LocalAnswer>
   /** Goes on with a conversation in plain words; null: no usable answer. */
-  talk(messages: readonly ChatLine[]): Promise<string | null>
+  talk(model: LocalModelId, messages: readonly ChatLine[]): Promise<string | null>
   /** Asks the model one short question, whether it is turned on or not. Never throws. */
-  test(question: string): Promise<LocalLlmTestDTO>
+  test(model: LocalModelId, question: string): Promise<LocalLlmTestDTO>
   /** Ends a question that yields: this computer is needed for something the user waits for. */
   giveWay(): void
   /**
-   * `true`: reads the model into memory now (again after a download), so that the first question does not wait for it;
-   * called again, it stays there longer. `false`: lets it go. Never throws.
+   * Reads this model into memory now (again after a download), so that the first question does not wait for it, and lets
+   * go of the one before; called again, it stays there longer. null: none is needed. Never throws.
    */
-  keepReady(wanted: boolean): Promise<void>
+  keepReady(model: LocalModelId | null): Promise<void>
 }
 
 export interface LocalLlmDeps {
@@ -142,17 +145,16 @@ export function createLocalLlm(deps: LocalLlmDeps = {}): LocalLlm {
   const url = deps.url ?? DEFAULT_OLLAMA_URL
   const fetchImpl = deps.fetch ?? fetch
   const answerTimeoutMs = deps.answerTimeoutMs ?? ANSWER_TIMEOUT_MS
-  const model = LOCAL_MODEL.id
-  let download: Download | null = null
-  /** Why the last download ended early; a new one clears it. */
-  let problem: LocalLlmProblem | null = null
+  const downloads = new Map<LocalModelId, Download>()
+  /** Why the last download of a model ended early; a new one clears it. */
+  const problems = new Map<LocalModelId, LocalLlmProblem>()
   /** Questions that the user waits for. */
   let urgent = 0
   /** Ends the question that nobody waits for. */
   let yielding: AbortController | null = null
-  /** The model is to be in memory before it is asked. */
-  let wanted = false
-  let loading: Promise<void> | null = null
+  /** The model that is to be in memory before it is asked. */
+  let wanted: LocalModelId | null = null
+  const loading = new Map<LocalModelId, Promise<void>>()
 
   async function call(
     method: 'GET' | 'POST' | 'DELETE',
@@ -173,48 +175,34 @@ export function createLocalLlm(deps: LocalLlmDeps = {}): LocalLlm {
     throw new OllamaError(res.status, reason || `HTTP ${res.status}`)
   }
 
-  /** null: Ollama is not running (or something else answers there). */
-  async function installed(): Promise<boolean | null> {
+  /** The names of the models Ollama has (`tags`) or holds in memory (`ps`); null: it is not running. */
+  async function names(of: 'tags' | 'ps'): Promise<Set<unknown> | null> {
     try {
-      const res = await call('GET', '/api/tags', undefined, AbortSignal.timeout(QUICK_TIMEOUT_MS))
+      const res = await call('GET', `/api/${of}`, undefined, AbortSignal.timeout(QUICK_TIMEOUT_MS))
       const list: unknown = await res.json()
       if (!isRecord(list) || !Array.isArray(list['models'])) return null
-      return list['models'].some((item) => isRecord(item) && item['name'] === model)
+      return new Set(list['models'].map((item) => (isRecord(item) ? item['name'] : undefined)))
     } catch {
       return null
     }
   }
 
-  /** The model is in memory, so it answers at once. */
-  async function loaded(): Promise<boolean> {
-    try {
-      const res = await call('GET', '/api/ps', undefined, AbortSignal.timeout(QUICK_TIMEOUT_MS))
-      const list: unknown = await res.json()
-      if (!isRecord(list) || !Array.isArray(list['models'])) return false
-      return list['models'].some((item) => isRecord(item) && item['name'] === model)
-    } catch {
-      return false
-    }
-  }
-
-  const dto = (state: LocalLlmStatusDTO['state'], percent?: number): LocalLlmStatusDTO => ({
-    state,
-    model: LOCAL_MODEL.name,
-    bytes: LOCAL_MODEL.bytes,
-    ...(percent === undefined ? {} : { percent }),
-    ...(problem && state === 'not-installed' ? { problem } : {})
-  })
-
-  async function status(): Promise<LocalLlmStatusDTO> {
-    if (download) return dto('downloading', download.percent)
-    const found = await installed()
-    if (download) return dto('downloading', (download as Download).percent)
-    if (found)
-      return {
-        ...dto('installed'),
-        memory: loading ? 'loading' : (await loaded()) ? 'loaded' : 'empty'
+  async function status(): Promise<LocalLlmStatusDTO[]> {
+    const installed = await names('tags')
+    const some = LOCAL_MODELS.some(({ id }) => installed?.has(id))
+    const inMemory = some ? await names('ps') : null
+    return LOCAL_MODELS.map(({ id, name, bytes }): LocalLlmStatusDTO => {
+      const model = { id, model: name, bytes }
+      const download = downloads.get(id)
+      if (download) return { ...model, state: 'downloading', percent: download.percent }
+      if (installed === null) return { ...model, state: 'no-runtime' }
+      if (installed.has(id)) {
+        const memory = loading.has(id) ? 'loading' : inMemory?.has(id) ? 'loaded' : 'empty'
+        return { ...model, state: 'installed', memory }
       }
-    return dto(found === null ? 'no-runtime' : 'not-installed')
+      const problem = problems.get(id)
+      return { ...model, state: 'not-installed', ...(problem ? { problem } : {}) }
+    })
   }
 
   /** Never backwards: files found later add to the total. 100 only when it is all there and checked. */
@@ -231,7 +219,7 @@ export function createLocalLlm(deps: LocalLlmDeps = {}): LocalLlm {
     current.percent = Math.max(current.percent, Math.min(99, Math.floor((done / all) * 100)))
   }
 
-  async function pull(current: Download): Promise<void> {
+  async function pull(model: LocalModelId, current: Download): Promise<void> {
     try {
       const res = await call('POST', '/api/pull', { model }, current.abort.signal)
       if (!res.body) throw new Error('empty answer')
@@ -243,18 +231,22 @@ export function createLocalLlm(deps: LocalLlmDeps = {}): LocalLlm {
         else progress(current, line)
       }
       if (!finished) throw new Error('the download ended early')
-      if (wanted && download === current) void load()
+      if (wanted === model && downloads.get(model) === current) void load(model)
     } catch (error) {
       if (current.abort.signal.aborted) return
-      problem = problemOf(error)
+      problems.set(model, problemOf(error))
       deps.log?.('[llm] download failed', error)
     } finally {
-      if (download === current) download = null
+      if (downloads.get(model) === current) downloads.delete(model)
     }
   }
 
   /** Without a prompt Ollama only loads (or, with `keep_alive` 0, unloads) the model. */
-  async function memory(keepAlive: string | number, timeoutMs: number): Promise<void> {
+  async function memory(
+    model: LocalModelId,
+    keepAlive: string | number,
+    timeoutMs: number
+  ): Promise<void> {
     try {
       const body = { model, keep_alive: keepAlive, options: MODEL_OPTIONS }
       await call('POST', '/api/generate', body, AbortSignal.timeout(timeoutMs))
@@ -265,13 +257,26 @@ export function createLocalLlm(deps: LocalLlmDeps = {}): LocalLlm {
     }
   }
 
-  function load(): Promise<void> {
-    loading ??= memory(KEEP_ALIVE, LOAD_TIMEOUT_MS).finally(() => (loading = null))
-    return loading
+  function load(model: LocalModelId): Promise<void> {
+    const before = loading.get(model)
+    if (before) return before
+    const now = memory(model, KEEP_ALIVE, LOAD_TIMEOUT_MS).finally(() => loading.delete(model))
+    loading.set(model, now)
+    return now
+  }
+
+  /** Unless it is wanted again by the time it has been read. */
+  async function letGo(model: LocalModelId): Promise<void> {
+    await loading.get(model)
+    if (wanted !== model) await memory(model, 0, QUICK_TIMEOUT_MS)
   }
 
   /** `stop` ends the question before its answer. */
-  async function answerTo(request: LlmRequest, stop?: AbortSignal): Promise<LocalAnswer> {
+  async function answerTo(
+    model: LocalModelId,
+    request: LlmRequest,
+    stop?: AbortSignal
+  ): Promise<LocalAnswer> {
     const timeout = AbortSignal.timeout(answerTimeoutMs)
     try {
       // Not /api/chat: that one ignores `format` while `think` is off (ollama/ollama#14645).
@@ -303,7 +308,11 @@ export function createLocalLlm(deps: LocalLlmDeps = {}): LocalLlm {
   }
 
   /** The model's next words in a conversation. Throws what Ollama has against it. */
-  async function say(messages: readonly ChatLine[], keepAlive: string): Promise<string | null> {
+  async function say(
+    model: LocalModelId,
+    messages: readonly ChatLine[],
+    keepAlive: string
+  ): Promise<string | null> {
     const res = await call(
       'POST',
       '/api/chat',
@@ -338,23 +347,26 @@ export function createLocalLlm(deps: LocalLlmDeps = {}): LocalLlm {
   return {
     status,
 
-    async talk(messages) {
-      if (download) return null
+    async talk(model, messages) {
+      if (downloads.has(model)) return null
       try {
-        return await urgently(() => say(messages, KEEP_ALIVE))
+        return await urgently(() => say(model, messages, KEEP_ALIVE))
       } catch (error) {
         deps.log?.('[llm] no answer', error)
         return null
       }
     },
 
-    async test(question) {
+    async test(model, question) {
       const startedAt = Date.now()
-      const found = download ? false : await installed()
-      if (!found) return { ok: false, reason: found === null ? 'no-runtime' : 'not-installed' }
+      const installed = await names('tags')
+      if (!installed) return { ok: false, reason: 'no-runtime' }
+      if (!installed.has(model) || downloads.has(model))
+        return { ok: false, reason: 'not-installed' }
       try {
-        const keepAlive = wanted ? KEEP_ALIVE : TEST_KEEP_ALIVE
-        const reply = await urgently(() => say([{ role: 'user', content: question }], keepAlive))
+        const keepAlive = wanted === model ? KEEP_ALIVE : TEST_KEEP_ALIVE
+        const line: ChatLine = { role: 'user', content: question }
+        const reply = await urgently(() => say(model, [line], keepAlive))
         if (reply !== null) return { ok: true, reply, milliseconds: Date.now() - startedAt }
       } catch (error) {
         deps.log?.('[llm] the test failed', error)
@@ -362,32 +374,33 @@ export function createLocalLlm(deps: LocalLlmDeps = {}): LocalLlm {
       return { ok: false, reason: 'no-answer' }
     },
 
-    async keepReady(on) {
-      wanted = on
-      if (!on) yielding?.abort()
-      if (download) return // loaded when it has arrived
-      if (on) return load()
-      await loading
-      if (!wanted) await memory(0, QUICK_TIMEOUT_MS)
+    async keepReady(model) {
+      const before = wanted
+      wanted = model
+      const rest = before !== null && before !== model ? letGo(before) : undefined
+      if (rest) yielding?.abort()
+      // One that is being downloaded is loaded when it has arrived.
+      await Promise.all([rest, model && !downloads.has(model) ? load(model) : undefined])
     },
 
-    async download() {
-      if (download) return status()
-      const found = await installed()
-      if (found !== false || download) return status()
-      problem = null
-      download = { abort: new AbortController(), files: new Map(), percent: 0 }
-      void pull(download)
+    async download(model) {
+      if (downloads.has(model)) return status()
+      const installed = await names('tags')
+      if (!installed || installed.has(model) || downloads.has(model)) return status()
+      problems.delete(model)
+      const download: Download = { abort: new AbortController(), files: new Map(), percent: 0 }
+      downloads.set(model, download)
+      void pull(model, download)
       return status()
     },
 
-    async cancelDownload() {
-      download?.abort.abort()
-      download = null
+    async cancelDownload(model) {
+      downloads.get(model)?.abort.abort()
+      downloads.delete(model)
       return status()
     },
 
-    async remove() {
+    async remove(model) {
       try {
         await call('DELETE', '/api/delete', { model }, AbortSignal.timeout(REMOVE_TIMEOUT_MS))
       } catch (error) {
@@ -398,12 +411,12 @@ export function createLocalLlm(deps: LocalLlmDeps = {}): LocalLlm {
 
     giveWay: () => yielding?.abort(),
 
-    async ask(request, { yields = false } = {}) {
-      if (download) return { installed: false }
-      if (!yields) return urgently(() => answerTo(request))
+    async ask(model, request, { yields = false } = {}) {
+      if (downloads.has(model)) return { installed: false }
+      if (!yields) return urgently(() => answerTo(model, request))
       if (urgent > 0 || yielding) return INTERRUPTED
       yielding = new AbortController()
-      return answerTo(request, yielding.signal).finally(() => (yielding = null))
+      return answerTo(model, request, yielding.signal).finally(() => (yielding = null))
     }
   }
 }

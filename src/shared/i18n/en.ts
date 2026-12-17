@@ -695,17 +695,24 @@ export const en: Messages = {
       local: {
         title: 'SLM on this computer (local)',
         summary:
-          'A small model that runs on this computer, without an API key: it understands sentences about the calendar, chats, writes, translates, answers questions and gives your conversations short titles. Being small, it is wrong more often than an online LLM when a question is hard.',
-        about: (size: string): string =>
-          `One download (${size}). Messages are read on this computer and not sent to any AI provider. It is fastest on a computer with a graphics card.`,
+          'Choose a small model and download it once. It runs on this computer without an API key, and your messages are not sent to any AI provider. Being small, it is wrong more often than an online LLM when a question is hard; it is fastest on a computer with a graphics card.',
+        models: {
+          'qwen3.5:2b': 'The lightest, for slower computers. Wrong more often in long sentences.',
+          'qwen3.5:4b': 'Recommended: a balance of speed and accuracy.',
+          'gemma3:4b': 'The small model by Google.',
+          'qwen3.5:9b': 'The largest one here, for a powerful computer.'
+        },
+        about: (size: string, model: string): string => `${size} · ${model}`,
         noRuntime:
-          'This needs Ollama, a free application that runs the model. Install or open Ollama; it is noticed here by itself.',
+          'The free application that downloads and runs the models below. Install or open Ollama; it is noticed here by itself.',
         getRuntime: 'Get Ollama',
         download: 'Download',
         progress: (percent: number, done: string, size: string): string =>
           `Downloading: ${percent}% (${done} of ${size})`,
         progressHint:
           'You can close Settings, the download goes on. The model is turned on when it is done.',
+        progressHintOther:
+          'You can close Settings, the download goes on. Press Use when it is done to change to this model.',
         cancelDownload: 'Cancel download',
         problems: {
           'disk-full': 'There is not enough room on the disk for the model.',
@@ -720,9 +727,11 @@ export const en: Messages = {
           loading: 'In use, being read into memory…',
           empty: 'In use. The model is loaded when you ask something.'
         },
-        off: 'Downloaded. Choose Local at the top to use it instead of the online LLM.',
+        off: 'Downloaded.',
+        use: 'Use',
+        useModel: (model: string): string => `Use ${model}`,
         instead: 'The local model is in use. Choose Cloud at the top to use the online LLM.',
-        test: 'Try the model',
+        test: (model: string): string => `Try ${model}`,
         testHint: 'Asks the model one short question on this computer, also while you use Cloud.',
         testRun: 'Try it',
         testing: (model: string): string =>
@@ -734,9 +743,8 @@ export const en: Messages = {
           'not-installed': 'The model is not on this computer. Please download it first.',
           'no-answer': 'The model did not answer. Please try again, or restart Ollama.'
         },
-        remove: 'Delete the model from this computer',
-        removeHint: (size: string): string =>
-          `Frees about ${size}. Other applications that use the same Ollama lose this model too.`,
+        removeHint: (model: string, size: string): string =>
+          `Deleting ${model} frees about ${size}. Other applications that use the same Ollama lose this model too.`,
         removeButton: 'Delete model',
         removeFailed: 'The model could not be deleted. Please try again.'
       }

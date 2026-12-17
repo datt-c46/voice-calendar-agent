@@ -25,10 +25,11 @@ import type {
   WindowSettings,
   WindowSettingsResult
 } from '../../shared/ipc'
+import { isLocalModel, localModelName, type LocalModelId } from '../../shared/localModels'
 import type { BackendApi } from './api'
 import type { BackendClient } from './backend-client'
 import type { BackendConfig } from './config'
-import { LOCAL_MODEL, type LocalLlm } from '../llm/localLlm'
+import type { LocalLlm } from '../llm/localLlm'
 import type { LocalSpeech } from '../speech/localSpeech'
 import { eventId, eventPatch } from './event-input'
 import { ApiError, readJson, send } from './http'
@@ -38,6 +39,7 @@ import {
   conversationId,
   conversationIds,
   llmKeyChange,
+  localModelId,
   llmProvider,
   pageCursor,
   settingsPatch,
@@ -262,23 +264,24 @@ export function createIpcHandlers(deps: HandlerDeps): IpcHandlers {
   }
 
   /**
-   * Has the model on this computer read the message. Once the user chose it, the message never goes to an online one:
+   * Has `model`, which is on this computer, read the message. Once the user chose it, the message never goes to an online one:
    * a model that cannot answer gives null, and the server falls back to its built-in sentences. Only without a model
    * at all (it is still being downloaded, or was deleted) the choice means nothing yet.
    */
   async function deviceAnswer(
+    model: LocalModelId,
     message: DevicePromptInput
   ): Promise<Pick<AgentCommandInput, 'deviceAnswer' | 'deviceModel'>> {
-    const deviceModel = LOCAL_MODEL.name
+    const deviceModel = localModelName(model)
     try {
       const { request, chat } = await api.agent.devicePrompt({ ...message, deviceModel })
       if (!request) return { deviceAnswer: null, deviceModel }
-      const result = await deps.localLlm.ask(request)
+      const result = await deps.localLlm.ask(model, request)
       if (!result.installed) return {}
       const { answer } = result
       if (!chat || answer?.['intent'] !== 'CHAT') return { deviceAnswer: answer, deviceModel }
       // No command: now the model is asked for what it has to say.
-      const reply = await deps.localLlm.talk(chat.messages)
+      const reply = await deps.localLlm.talk(model, chat.messages)
       return { deviceAnswer: reply === null ? answer : { ...answer, reply }, deviceModel }
     } catch (error) {
       deps.log?.('[llm] the server gave no request', error)
@@ -286,11 +289,14 @@ export function createIpcHandlers(deps: HandlerDeps): IpcHandlers {
     }
   }
 
-  /** Has the model on this computer name the conversations, as long as nothing more urgent needs it. */
-  async function titlesOnDevice(ids: string[]): Promise<ConversationTitle[] | null> {
+  /** Has `model`, which is on this computer, name the conversations, as long as nothing more urgent needs it. */
+  async function titlesOnDevice(
+    model: LocalModelId,
+    ids: string[]
+  ): Promise<ConversationTitle[] | null> {
     const { request } = await api.history.titlesPrompt(ids)
     if (!request) return (await api.history.titles(ids, null)).items
-    const result = await deps.localLlm.ask(request, { yields: true })
+    const result = await deps.localLlm.ask(model, request, { yields: true })
     if (result.installed && result.interrupted) return null
     return (await api.history.titles(ids, result.installed ? result.answer : undefined)).items
   }
@@ -315,9 +321,9 @@ export function createIpcHandlers(deps: HandlerDeps): IpcHandlers {
     deleteAllConversations: () => guard(() => api.history.removeAll()),
     nameConversations: (arg) =>
       guard(async () => {
-        const { ids, useLocalLlm } = isRecord(arg) ? arg : {}
+        const { ids, localModel } = isRecord(arg) ? arg : {}
         const named = conversationIds(ids)
-        if (useLocalLlm === true) return titlesOnDevice(named)
+        if (isLocalModel(localModel)) return titlesOnDevice(localModel, named)
         return (await api.history.titles(named)).items
       }),
     getUserSettings: () => guard(async () => (await api.me.get()).settings),
@@ -357,12 +363,14 @@ export function createIpcHandlers(deps: HandlerDeps): IpcHandlers {
         return status
       }),
     testLlmKey: (arg) => guard(async () => (await api.me.testLlmKey(llmProvider(arg))).result),
-    getLocalLlm: () => deps.localLlm.status(),
-    downloadLocalLlm: () => guard(() => deps.localLlm.download()),
-    cancelLocalLlmDownload: () => guard(() => deps.localLlm.cancelDownload()),
-    removeLocalLlm: () => guard(() => deps.localLlm.remove()),
-    testLocalLlm: () => deps.localLlm.test(text().localLlmTest),
-    keepLocalLlmReady: (arg) => deps.localLlm.keepReady(arg === true),
+    getLocalLlms: () => deps.localLlm.status(),
+    downloadLocalLlm: (arg) => guard(async () => deps.localLlm.download(localModelId(arg))),
+    cancelLocalLlmDownload: (arg) =>
+      guard(async () => deps.localLlm.cancelDownload(localModelId(arg))),
+    removeLocalLlm: (arg) => guard(async () => deps.localLlm.remove(localModelId(arg))),
+    testLocalLlm: (arg) =>
+      guard(async () => deps.localLlm.test(localModelId(arg), text().localLlmTest)),
+    keepLocalLlmReady: (arg) => deps.localLlm.keepReady(isLocalModel(arg) ? arg : null),
     applyWindowSettings: (arg) =>
       guard(async () => deps.desktop.applyWindowSettings(windowSettings(arg))),
     showWindow: () => guard(async () => deps.desktop.showWindow()),
@@ -421,14 +429,14 @@ export function createIpcHandlers(deps: HandlerDeps): IpcHandlers {
         ...(timeZone ? { timeZone } : {})
       }
       // A clicked button says it all.
-      const local = arg['useLocalLlm'] === true && !choice
+      const model = isLocalModel(arg['localModel']) && !choice ? arg['localModel'] : null
       return runAgent(async () =>
         api.agent.command({
           text: command,
           source,
           ...context,
           ...(choice ? { choice } : {}),
-          ...(local ? await deviceAnswer({ text: command, ...context }) : {})
+          ...(model ? await deviceAnswer(model, { text: command, ...context }) : {})
         })
       )
     },

@@ -430,13 +430,14 @@ export function App(): React.JSX.Element {
       playSound('sent')
       try {
         const conversationId = threadRef.current.id
+        const local = deviceSettings()
         const response = await window.api.executeCommand({
           text,
           source,
           language: getLang(),
           ...(conversationId ? { conversationId } : {}),
           ...(choice ? { choice } : {}),
-          ...(deviceSettings().localLlm ? { useLocalLlm: true } : {})
+          ...(local.localLlm ? { localModel: local.localModel } : {})
         })
         if (version !== threadVersion.current) {
           handleLateResult(response, account)

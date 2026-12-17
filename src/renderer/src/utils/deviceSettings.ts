@@ -1,4 +1,5 @@
 import { SHORTCUTS, TEXT_SIZES, type WindowSettings } from '../../../shared/ipc'
+import { DEFAULT_LOCAL_MODEL, isLocalModel, type LocalModelId } from '../../../shared/localModels'
 import { PALETTE_IDS, type PaletteId } from '../look/palettes'
 import { SCENE_IDS, type SceneId } from '../look/scenes'
 import { AWAKE_IDLE_MS } from './idleClock'
@@ -48,8 +49,9 @@ export interface DeviceSettings extends WindowSettings {
   awakeSeconds: (typeof AWAKE_SECONDS)[number]
   /** Sounds when the microphone starts to listen and when it stops. */
   chimes: boolean
-  /** The language model on this computer reads the messages, once it is installed. */
+  /** A language model on this computer reads the messages, once it is installed: `localModel`. */
   localLlm: boolean
+  localModel: LocalModelId
   /** The list of conversations stands beside the chat, where the window has room for it. */
   sidebar: boolean
 }
@@ -82,6 +84,7 @@ export const DEFAULT_DEVICE_SETTINGS: Readonly<DeviceSettings> = {
   awakeSeconds: (AWAKE_IDLE_MS / 1000) as DeviceSettings['awakeSeconds'],
   chimes: true,
   localLlm: false,
+  localModel: DEFAULT_LOCAL_MODEL,
   sidebar: true
 }
 
@@ -126,6 +129,7 @@ const VALID: { [K in keyof DeviceSettings]: (value: unknown) => boolean } = {
   awakeSeconds: oneOf(AWAKE_SECONDS),
   chimes: isBoolean,
   localLlm: isBoolean,
+  localModel: isLocalModel,
   sidebar: isBoolean
 }
 

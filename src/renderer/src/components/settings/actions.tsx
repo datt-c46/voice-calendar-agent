@@ -1,8 +1,31 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useAction, type Outcome } from '../../hooks/useAction'
 import { useText } from '../../hooks/useText'
 import { smoothly } from '../../look/look'
 import { Button, OutcomeText, Row, type RowTexts } from './controls'
+
+/** What came of the click on a button that may be at the lower edge of the dialog: it scrolls into view. */
+export function OutcomeBelow({
+  busy,
+  outcome,
+  progress
+}: {
+  busy: boolean
+  outcome: Outcome
+  progress: string
+}): React.JSX.Element {
+  const said = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (busy || outcome) said.current?.scrollIntoView({ block: 'nearest', behavior: smoothly() })
+  }, [busy, outcome])
+
+  return (
+    <div ref={said} className="settings-outcome">
+      <OutcomeText outcome={outcome} progress={busy && progress} />
+    </div>
+  )
+}
 
 /** Something to do right away with one click. */
 export function ActionRow({
@@ -18,22 +41,12 @@ export function ActionRow({
   const { settings: t } = useText()
   const { busy, outcome, run } = useAction()
   const id = useId()
-  const said = useRef<HTMLDivElement>(null)
-
-  // The button may be at the lower edge of the dialog, where what comes under it would not be seen.
-  useEffect(() => {
-    if (busy || outcome) said.current?.scrollIntoView({ block: 'nearest', behavior: smoothly() })
-  }, [busy, outcome])
 
   return (
     <Row
       {...texts}
       id={id}
-      below={
-        <div ref={said} className="settings-outcome">
-          <OutcomeText outcome={outcome} progress={busy && (progress ?? t.working)} />
-        </div>
-      }
+      below={<OutcomeBelow busy={busy} outcome={outcome} progress={progress ?? t.working} />}
     >
       <Button busy={busy} onClick={() => void run(onRun)} aria-describedby={`${id}-label`}>
         {button}
@@ -49,8 +62,14 @@ export function ConfirmRow({
   confirm,
   typed,
   onConfirm,
+  controls,
+  note,
   ...texts
 }: RowTexts & {
+  /** Goes before the button. */
+  controls?: ReactNode
+  /** Goes under the texts and the buttons. */
+  note?: string
   button: string
   /** What will happen. */
   question: string
@@ -93,6 +112,7 @@ export function ConfirmRow({
       id={id}
       below={
         <>
+          {note && <p className="settings-hint">{note}</p>}
           {open && (
             <form
               ref={form}
@@ -138,6 +158,7 @@ export function ConfirmRow({
         </>
       }
     >
+      {controls}
       <Button
         ref={opener}
         busy={busy}

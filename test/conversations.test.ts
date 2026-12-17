@@ -121,7 +121,7 @@ describe('reading a conversation', () => {
     globals.window = {
       api: { nameConversations: async (request: unknown) => (asked.push(request), answer) }
     }
-    const request = { ids: ['a'], useLocalLlm: true }
+    const request = { ids: ['a'], localModel: 'qwen3.5:4b' as const }
     for (const good of [null, [], [{ id: 'a', title: 'Họp nhóm', titledAt: at(16) }]]) {
       answer = good
       assert.deepEqual(await readTitles(request), good)

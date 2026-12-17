@@ -26,7 +26,13 @@ const NO_KEY: LlmKeysStatus = { ...GEMINI, active: null }
 const local = (
   state: LocalLlmStatusDTO['state'],
   memory?: LocalLlmStatusDTO['memory']
-): LocalLlmStatusDTO => ({ state, model: 'Qwen', bytes: 1, ...(memory ? { memory } : {}) })
+): LocalLlmStatusDTO => ({
+  id: 'qwen3.5:4b',
+  state,
+  model: 'Qwen',
+  bytes: 1,
+  ...(memory ? { memory } : {})
+})
 
 const CLOUD = { kind: 'cloud', name: 'gemini-x' } as const
 const READY = { kind: 'local', name: 'Qwen', state: 'ready' } as const

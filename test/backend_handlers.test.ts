@@ -25,12 +25,19 @@ import {
 import { ApiError } from '../src/main/backend/http'
 import { LoginError } from '../src/main/backend/login'
 import { MemorySessionStore } from '../src/main/backend/session-store'
-import { LOCAL_MODEL, type LocalAnswer, type LocalLlm } from '../src/main/llm/localLlm'
+import type { LocalAnswer, LocalLlm } from '../src/main/llm/localLlm'
+import { DEFAULT_LOCAL_MODEL, localModelName } from '../src/shared/localModels'
 import type { LocalSpeech } from '../src/main/speech/localSpeech'
 import { USER } from './helpers/fakeBackend'
 
 const CONVERSATION = '22222222-2222-4222-8222-222222222222'
-const LOCAL_LLM: LocalLlmStatusDTO = { state: 'not-installed', model: 'Test', bytes: 1 }
+const MODEL = DEFAULT_LOCAL_MODEL
+const LOCAL_LLM: LocalLlmStatusDTO = {
+  id: MODEL,
+  state: 'not-installed',
+  model: 'Test',
+  bytes: 1
+}
 const NO_KEYS: LlmKeysStatus = { enabled: true, active: null, keys: [] }
 const LLM_REQUEST = { system: 'Answer in JSON.', prompt: 'p', jsonSchema: { type: 'object' } }
 const CHAT: { messages: ChatLine[] } = {
@@ -275,22 +282,24 @@ describe('IPC handlers', () => {
         }
       } satisfies LocalSpeech,
       localLlm: {
-        status: async () => LOCAL_LLM,
-        download: async () => ({ ...LOCAL_LLM, state: 'downloading', percent: 0 }),
-        cancelDownload: async () => LOCAL_LLM,
-        remove: async () => LOCAL_LLM,
-        ask: async (request, { yields = false } = {}) => {
+        status: async () => [LOCAL_LLM],
+        download: async (id) => [{ ...LOCAL_LLM, id, state: 'downloading', percent: 0 }],
+        cancelDownload: async (id) => (calls.push(`llm.cancelDownload:${id}`), [LOCAL_LLM]),
+        remove: async (id) => (calls.push(`llm.remove:${id}`), [LOCAL_LLM]),
+        ask: async (model, request, { yields = false } = {}) => {
+          assert.equal(model, MODEL)
           assert.deepEqual(request, LLM_REQUEST)
           calls.push(yields ? 'llm.ask:yields' : 'llm.ask')
           return localAnswer
         },
-        talk: async (messages) => {
+        talk: async (model, messages) => {
+          assert.equal(model, MODEL)
           assert.deepEqual(messages, CHAT.messages)
           calls.push('llm.talk')
           return localWords
         },
-        test: async (question) => {
-          calls.push(`llm.test:${question}`)
+        test: async (model, question) => {
+          calls.push(`llm.test:${model}:${question}`)
           return { ok: true, reply: 'Chào bạn', milliseconds: 900 }
         },
         giveWay: () => void timesGivenWay++,
@@ -321,10 +330,10 @@ describe('IPC handlers', () => {
 
   describe('the language model on this computer', () => {
     const ask = async (text: string, more: Record<string, unknown> = {}): Promise<string[]> => {
-      await handlers.executeCommand({ text, useLocalLlm: true, ...more })
+      await handlers.executeCommand({ text, localModel: MODEL, ...more })
       return calls
     }
-    const deviceModel = LOCAL_MODEL.name
+    const deviceModel = localModelName(MODEL)
     const prompted = (text: string): string =>
       `agent.devicePrompt:${JSON.stringify({ text, deviceModel })}`
     const command = (input: Record<string, unknown>): string =>
@@ -366,16 +375,16 @@ describe('IPC handlers', () => {
     })
 
     it('can be tried out', async () => {
-      assert.deepEqual(await handlers.testLocalLlm(), {
+      assert.deepEqual(await handlers.testLocalLlm(MODEL), {
         ok: true,
         reply: 'Chào bạn',
         milliseconds: 900
       })
-      assert.match(calls.at(-1) ?? '', /^llm\.test:.+/)
+      assert.match(calls.at(-1) ?? '', /^llm\.test:qwen3\.5:4b:.+/)
     })
 
     it('is left alone when it is off, not needed, or a button was clicked', async () => {
-      await handlers.executeCommand({ text: 'Kể chuyện cười', useLocalLlm: 'yes' })
+      await handlers.executeCommand({ text: 'Kể chuyện cười', localModel: 'someone-elses:1b' })
       assert.deepEqual(calls.splice(0), [command({ text: 'Kể chuyện cười', source: 'text' })])
       assert.deepEqual((await ask('Cảm ơn')).splice(0), [
         prompted('Cảm ơn'),
@@ -410,18 +419,38 @@ describe('IPC handlers', () => {
       )
     })
 
-    it('is kept ready or let go as the window says, and only on a plain yes', async () => {
+    it('is kept ready or let go as the window says, and only one of the list', async () => {
       calls.length = 0
-      await handlers.keepLocalLlmReady(true)
-      await handlers.keepLocalLlmReady(false)
-      await handlers.keepLocalLlmReady('true')
-      assert.deepEqual(calls, ['llm.keepReady:true', 'llm.keepReady:false', 'llm.keepReady:false'])
+      await handlers.keepLocalLlmReady(MODEL)
+      await handlers.keepLocalLlmReady(null)
+      await handlers.keepLocalLlmReady('someone-elses:1b')
+      assert.deepEqual(calls, [
+        `llm.keepReady:${MODEL}`,
+        'llm.keepReady:null',
+        'llm.keepReady:null'
+      ])
     })
 
     it('can be downloaded without being signed in', async () => {
       await client.signOut()
-      assert.equal((await handlers.getLocalLlm()).state, 'not-installed')
-      assert.equal((await handlers.downloadLocalLlm()).state, 'downloading')
+      assert.deepEqual(await handlers.getLocalLlms(), [LOCAL_LLM])
+      const [status] = await handlers.downloadLocalLlm('gemma3:4b')
+      assert.deepEqual([status.id, status.state], ['gemma3:4b', 'downloading'])
+      await handlers.cancelLocalLlmDownload(MODEL)
+      await handlers.removeLocalLlm(MODEL)
+      assert.deepEqual(calls.splice(0), [`llm.cancelDownload:${MODEL}`, `llm.remove:${MODEL}`])
+    })
+
+    it('is one of the list: no other model of Ollama is downloaded, asked or deleted', async () => {
+      for (const id of [undefined, true, 'someone-elses:1b', { id: MODEL }])
+        for (const act of [
+          handlers.downloadLocalLlm,
+          handlers.cancelLocalLlmDownload,
+          handlers.removeLocalLlm,
+          handlers.testLocalLlm
+        ])
+          await assert.rejects(act(id), /VALIDATION_ERROR/)
+      assert.deepEqual(calls, [])
     })
   })
 
@@ -523,31 +552,31 @@ describe('IPC handlers', () => {
 
     it('with the online model, or the rules of the server', async () => {
       assert.deepEqual(await handlers.nameConversations({ ids }), named)
-      await handlers.nameConversations({ ids, useLocalLlm: 'yes' })
+      await handlers.nameConversations({ ids, localModel: 'someone-elses:1b' })
       assert.deepEqual(calls, [sent(), sent()])
     })
 
     it('with the model on this computer, which has no time for it while it is asked something else', async () => {
       localAnswer = { installed: true, answer: titles }
-      assert.deepEqual(await handlers.nameConversations({ ids, useLocalLlm: true }), named)
+      assert.deepEqual(await handlers.nameConversations({ ids, localModel: MODEL }), named)
       assert.deepEqual(calls.splice(0), [prompted, 'llm.ask:yields', sent(titles)])
       localAnswer = { installed: true, answer: null, interrupted: true }
-      assert.equal(await handlers.nameConversations({ ids, useLocalLlm: true }), null)
+      assert.equal(await handlers.nameConversations({ ids, localModel: MODEL }), null)
       assert.deepEqual(calls, [prompted, 'llm.ask:yields'])
     })
 
     it('without an online model when the one on this computer fails or is not needed', async () => {
       localAnswer = { installed: true, answer: null }
-      await handlers.nameConversations({ ids, useLocalLlm: true })
+      await handlers.nameConversations({ ids, localModel: MODEL })
       assert.deepEqual(calls.splice(0), [prompted, 'llm.ask:yields', sent(null)])
       api.history.titlesPrompt = async () => ({ request: null })
-      await handlers.nameConversations({ ids, useLocalLlm: true })
+      await handlers.nameConversations({ ids, localModel: MODEL })
       assert.deepEqual(calls, [sent(null)])
     })
 
     it('with the online one as long as there is none on this computer', async () => {
       localAnswer = { installed: false }
-      await handlers.nameConversations({ ids, useLocalLlm: true })
+      await handlers.nameConversations({ ids, localModel: MODEL })
       assert.deepEqual(calls, [prompted, 'llm.ask:yields', sent()])
     })
 

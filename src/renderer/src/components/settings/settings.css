@@ -166,6 +166,7 @@
 
 .settings-row-control {
   display: flex;
+  gap: 8px;
   justify-content: flex-end;
   min-width: 0;
   max-width: 320px;

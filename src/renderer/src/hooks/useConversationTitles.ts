@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { ConversationTitle } from '../../../shared/backend'
 import { readTitles } from '../utils/conversations'
+import { deviceSettings } from '../utils/deviceSettings'
 import { createTitler, type Titler, type TitlerState } from '../utils/conversationTitles'
 
 /** Has the conversations of `account` (null: signed out) named after what was said in them, in the background. */
@@ -19,7 +20,11 @@ export function useConversationTitles(
   useEffect(() => {
     if (account === null) return undefined
     const created = createTitler({
-      ask: (ids, by) => readTitles({ ids, ...(by === 'device' ? { useLocalLlm: true } : {}) }),
+      ask: (ids, by) =>
+        readTitles({
+          ids,
+          ...(by === 'device' ? { localModel: deviceSettings().localModel } : {})
+        }),
       onTitles
     })
     titler.current = created

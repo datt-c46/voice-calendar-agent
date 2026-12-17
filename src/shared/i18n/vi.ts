@@ -1,4 +1,5 @@
 import type { EventRepeat, ReminderUnit, Weekday, WeekOfMonth } from '../backend'
+import type { LocalModelId } from '../localModels'
 import { durationText } from './duration'
 
 const REMINDER_UNITS: Record<ReminderUnit, string> = {
@@ -707,16 +708,23 @@ export const vi = {
       local: {
         title: 'SLM trên máy này (chạy local)',
         summary:
-          'Mô hình nhỏ chạy ngay trên máy, không cần API key: hiểu các câu về lịch, trò chuyện, viết, dịch, trả lời câu hỏi và đặt tên tóm tắt cho các cuộc trò chuyện. Vì nhỏ nên nó dễ sai hơn LLM trực tuyến ở những câu khó.',
-        about: (size: string): string =>
-          `Tải về một lần (${size}). Tin nhắn được đọc ngay trên máy này, không gửi tới nhà cung cấp AI nào. Chạy nhanh nhất trên máy có card đồ họa rời.`,
+          'Chọn một mô hình nhỏ và tải về một lần. Nó chạy ngay trên máy, không cần API key, và tin nhắn không gửi tới nhà cung cấp AI nào. Vì nhỏ nên dễ sai hơn LLM trực tuyến ở những câu khó; chạy nhanh nhất trên máy có card đồ họa rời.',
+        models: {
+          'qwen3.5:2b': 'Nhẹ nhất, hợp máy yếu. Dễ nhầm hơn ở câu dài.',
+          'qwen3.5:4b': 'Nên dùng: cân bằng giữa tốc độ và độ chính xác.',
+          'gemma3:4b': 'Mô hình nhỏ của Google.',
+          'qwen3.5:9b': 'Lớn nhất ở đây, cần máy mạnh.'
+        } satisfies Record<LocalModelId, string>,
+        about: (size: string, model: string): string => `${size} · ${model}`,
         noRuntime:
-          'Cần Ollama, ứng dụng miễn phí để chạy model. Hãy cài hoặc mở Ollama; mục này sẽ tự nhận ra.',
+          'Ứng dụng miễn phí để tải và chạy các model bên dưới. Hãy cài hoặc mở Ollama; mục này sẽ tự nhận ra.',
         getRuntime: 'Tải Ollama',
         download: 'Tải về',
         progress: (percent: number, done: string, size: string): string =>
           `Đang tải: ${percent}% (${done} / ${size})`,
         progressHint: 'Bạn có thể đóng Cài đặt, app vẫn tải tiếp. Tải xong sẽ tự bật.',
+        progressHintOther:
+          'Bạn có thể đóng Cài đặt, app vẫn tải tiếp. Tải xong, bấm Dùng để đổi sang model này.',
         cancelDownload: 'Hủy tải',
         problems: {
           'disk-full': 'Ổ đĩa không đủ chỗ để tải model.',
@@ -729,9 +737,11 @@ export const vi = {
           loading: 'Đang dùng, đang nạp vào bộ nhớ…',
           empty: 'Đang dùng. Model sẽ được nạp khi bạn hỏi.'
         },
-        off: 'Đã tải về. Chọn Local ở trên cùng để dùng thay cho LLM trực tuyến.',
+        off: 'Đã tải về.',
+        use: 'Dùng',
+        useModel: (model: string): string => `Dùng ${model}`,
         instead: 'Đang dùng model local. Chọn Cloud ở trên cùng để dùng LLM trực tuyến.',
-        test: 'Thử model',
+        test: (model: string): string => `Thử ${model}`,
         testHint: 'Hỏi model một câu ngắn ngay trên máy này, kể cả khi bạn đang dùng Cloud.',
         testRun: 'Chạy thử',
         testing: (model: string): string =>
@@ -743,10 +753,9 @@ export const vi = {
           'not-installed': 'Model chưa có trên máy. Hãy tải về trước.',
           'no-answer': 'Model không trả lời. Hãy thử lại, hoặc khởi động lại Ollama.'
         },
-        remove: 'Xóa model khỏi máy',
-        removeHint: (size: string): string =>
-          `Giải phóng khoảng ${size}. Các ứng dụng khác dùng chung Ollama cũng không còn model này.`,
-        removeButton: 'Xóa model',
+        removeHint: (model: string, size: string): string =>
+          `Xóa ${model} sẽ giải phóng khoảng ${size}. Các ứng dụng khác dùng chung Ollama cũng không còn model này.`,
+        removeButton: 'Xóa',
         removeFailed: 'Chưa xóa được model. Hãy thử lại.'
       }
     },

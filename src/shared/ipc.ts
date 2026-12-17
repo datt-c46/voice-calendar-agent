@@ -21,6 +21,7 @@ import type {
   UpdateEventInput
 } from './backend'
 import type { LlmProvider } from './llmProviders'
+import type { LocalModelId } from './localModels'
 import type { WakePhraseProblem } from './wakePhrase'
 
 export type { CalendarEventDTO, CalendarStatusDTO, PendingActionDTO } from './backend'
@@ -38,7 +39,7 @@ export const IPC = {
   changeLlmKey: 'settings:change-llm-key',
   removeLlmKey: 'settings:remove-llm-key',
   testLlmKey: 'settings:test-llm-key',
-  getLocalLlm: 'llm:status',
+  getLocalLlms: 'llm:status',
   downloadLocalLlm: 'llm:download',
   cancelLocalLlmDownload: 'llm:cancel-download',
   removeLocalLlm: 'llm:remove',
@@ -91,16 +92,16 @@ export interface AgentCommandRequest {
   language?: Lang
   /** Id(s) of the picked answer buttons (`AgentChoiceDTO.id`) of the previous answer. */
   choice?: string | string[]
-  /** Let the small model on this computer read the message instead of an online one. */
-  useLocalLlm?: boolean
+  /** Let this small model on the computer read the message instead of an online one. */
+  localModel?: LocalModelId
 }
 
 /** Conversations that are to be named after what was said in them. */
 export interface NameConversationsRequest {
   /** At most `MAX_TITLES_AT_ONCE`. */
   ids: string[]
-  /** Let the small model on this computer name them instead of an online one. */
-  useLocalLlm?: boolean
+  /** Let this small model on the computer name them instead of an online one. */
+  localModel?: LocalModelId
 }
 
 /** The server takes no more ids in one request. */
@@ -109,9 +110,10 @@ export const MAX_TITLES_AT_ONCE = 20
 /** Why the last download of the model ended early; `outdated`: Ollama is too old for it. */
 export type LocalLlmProblem = 'disk-full' | 'outdated' | 'download-failed'
 
-/** The language model on this computer. */
+/** A language model for this computer. */
 export interface LocalLlmStatusDTO {
-  /** `no-runtime`: Ollama, which runs the model, is not installed or not running. */
+  id: LocalModelId
+  /** `no-runtime`: Ollama, which runs the models, is not installed or not running. */
   state: 'no-runtime' | 'not-installed' | 'downloading' | 'installed'
   /** Name of the model. */
   model: string
@@ -313,14 +315,15 @@ export interface CalendarAgentAPI {
   removeLlmKey: (provider: LlmProvider) => Promise<LlmKeysStatus>
   /** Tries the saved key and its model the way commands use them. */
   testLlmKey: (provider: LlmProvider) => Promise<LlmKeyCheck>
-  getLocalLlm: () => Promise<LocalLlmStatusDTO>
-  /** Starts the download and answers at once; `getLocalLlm` tells how far it is. */
-  downloadLocalLlm: () => Promise<LocalLlmStatusDTO>
-  cancelLocalLlmDownload: () => Promise<LocalLlmStatusDTO>
-  removeLocalLlm: () => Promise<LocalLlmStatusDTO>
-  testLocalLlm: () => Promise<LocalLlmTestDTO>
-  /** `true`: the model is read into memory now and stays there; `false`: it may go. */
-  keepLocalLlmReady: (wanted: boolean) => Promise<void>
+  /** Each model of `LOCAL_MODELS`, in that order; so do the three after it. */
+  getLocalLlms: () => Promise<LocalLlmStatusDTO[]>
+  /** Starts the download and answers at once; `getLocalLlms` tells how far it is. */
+  downloadLocalLlm: (id: LocalModelId) => Promise<LocalLlmStatusDTO[]>
+  cancelLocalLlmDownload: (id: LocalModelId) => Promise<LocalLlmStatusDTO[]>
+  removeLocalLlm: (id: LocalModelId) => Promise<LocalLlmStatusDTO[]>
+  testLocalLlm: (id: LocalModelId) => Promise<LocalLlmTestDTO>
+  /** This model is read into memory now and stays there, any other one may go; null: all of them may. */
+  keepLocalLlmReady: (id: LocalModelId | null) => Promise<void>
   /** Language and wake phrase from now on. */
   setPreferences: (preferences: AppPreferences) => Promise<LocalSpeechStatusDTO>
   applyWindowSettings: (settings: WindowSettings) => Promise<WindowSettingsResult>

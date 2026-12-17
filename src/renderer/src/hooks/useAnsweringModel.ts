@@ -8,16 +8,17 @@ import { useLocalLlm } from './useLocalLlm'
 import { useLocalLlmReady } from './useLocalLlmReady'
 
 /**
- * The language model that answers `account` (null: signed out); null until it is known. The one on this computer is
- * kept in memory while it is chosen. The keys are read again each time the settings are closed: they are entered there.
+ * The language model that answers `account` (null: signed out); null until it is known. One on this computer is kept in
+ * memory while it is chosen. The keys are read again each time the settings are closed: they are entered there.
  */
 export function useAnsweringModel(
   account: string | null,
   settingsOpen: boolean
 ): AnsweringModel | null {
-  const localChosen = useDeviceSettings().localLlm && account !== null
-  const { status: local } = useLocalLlm(localChosen)
-  useLocalLlmReady(localChosen, local?.state === 'installed')
+  const { localLlm, localModel } = useDeviceSettings()
+  const localChosen = localLlm && account !== null
+  const { chosen: local } = useLocalLlm(localChosen)
+  useLocalLlmReady(localChosen ? localModel : null, local?.state === 'installed')
   const [known, setKnown] = useState<{ account: string; keys: LlmKeysStatus } | null>(null)
 
   useEffect(() => {

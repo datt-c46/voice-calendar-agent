@@ -2,6 +2,7 @@ import type { LlmKeyChange, UserSettings } from '../../shared/backend'
 import { isLang } from '../../shared/i18n'
 import { MAX_TITLES_AT_ONCE, SHORTCUTS, TEXT_SIZES, type WindowSettings } from '../../shared/ipc'
 import { isLlmProvider, type LlmProvider } from '../../shared/llmProviders'
+import { isLocalModel, type LocalModelId } from '../../shared/localModels'
 import { ApiError } from './http'
 
 function invalid(message: string): never {
@@ -27,6 +28,11 @@ export function pageCursor(value: unknown): string | undefined {
 
 export function llmProvider(value: unknown): LlmProvider {
   return isLlmProvider(value) ? value : invalid('Unknown provider')
+}
+
+/** Only a model of the list: nothing else is ever downloaded or deleted. */
+export function localModelId(value: unknown): LocalModelId {
+  return isLocalModel(value) ? value : invalid('Unknown model')
 }
 
 /** A pasted API key: the server checks whether its provider accepts it. */
