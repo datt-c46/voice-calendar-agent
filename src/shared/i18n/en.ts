@@ -51,7 +51,7 @@ export const en: Messages = {
       second: (n) => (n === 1 ? '1 second' : `${n} seconds`)
     }),
   app: {
-    name: 'Voice Calendar Assistant',
+    name: 'Voice Calendar Agent',
     signInFailed: (reason) => `Could not sign in: ${reason}`,
     signedInGoogle: (email) =>
       `Signed in as ${email}. Commands work directly on your Google Calendar.`,

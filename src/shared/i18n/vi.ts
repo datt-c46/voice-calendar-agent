@@ -58,7 +58,7 @@ export const vi = {
       second: (n) => `${n} giây`
     }),
   app: {
-    name: 'Trợ lý Lịch nói',
+    name: 'Voice Calendar Agent',
     signInFailed: (reason: string): string => `Chưa thể đăng nhập: ${reason}`,
     signedInGoogle: (email: string): string =>
       `Đã đăng nhập ${email}. Các lệnh sẽ thao tác trực tiếp trên Google Calendar.`,

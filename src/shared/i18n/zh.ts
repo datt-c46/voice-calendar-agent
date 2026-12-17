@@ -45,7 +45,7 @@ export const zh: Messages = {
       second: (n) => `${n} 秒`
     }),
   app: {
-    name: '语音日历助手',
+    name: 'Voice Calendar Agent',
     signInFailed: (reason) => `无法登录：${reason}`,
     signedInGoogle: (email) => `已登录 ${email}。命令会直接操作您的 Google 日历。`,
     signedInLocal: '已登录。您正在使用内置日历。',

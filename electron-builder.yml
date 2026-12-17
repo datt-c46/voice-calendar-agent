@@ -42,7 +42,6 @@ linux:
   desktop:
     entry:
       Name: Voice Calendar Agent
-      Name[vi]: Trợ lý Lịch nói
       Comment: Voice calendar assistant
 # The installers are attached to the release by .github/workflows/release.yml.
 publish: null

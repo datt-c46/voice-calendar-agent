@@ -74,6 +74,6 @@ jobs:
         with:
           path: installers
           merge-multiple: true
-      - run: gh release create "$GITHUB_REF_NAME" installers/* --title "Trợ lý Lịch nói $GITHUB_REF_NAME" --notes-file "docs/releases/$GITHUB_REF_NAME.md"
+      - run: gh release create "$GITHUB_REF_NAME" installers/* --title "Voice Calendar Agent $GITHUB_REF_NAME" --notes-file "docs/releases/$GITHUB_REF_NAME.md"
         env:
           GH_TOKEN: ${{ github.token }}
