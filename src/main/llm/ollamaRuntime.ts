@@ -130,9 +130,27 @@ export function createOllamaRuntime(deps: OllamaRuntimeDeps): OllamaRuntime {
       return finished(shell, 'Expand-Archive')
     }
     const tar = spawn('tar', ['-x', '-C', into], { stdio: ['pipe', 'ignore', 'pipe'] })
-    const done = finished(tar, 'tar')
-    await pipeline(createReadStream(file), createZstdDecompress(), tar.stdin as Writable)
-    await done
+    const exited = finished(tar, 'tar')
+    const stdin = tar.stdin as Writable
+    // tar stops reading at the end of the archive, before the padding after it: its exit code says how it went.
+    stdin.on('error', () => undefined)
+    const unzstd = createZstdDecompress()
+    const reading = pipeline(createReadStream(file), unzstd).then(
+      () => null,
+      (error: unknown) => {
+        tar.kill()
+        return error
+      }
+    )
+    unzstd.pipe(stdin)
+    try {
+      await exited
+    } catch (error) {
+      unzstd.destroy()
+      throw (await reading) ?? error
+    } finally {
+      unzstd.destroy()
+    }
   }
 
   return {

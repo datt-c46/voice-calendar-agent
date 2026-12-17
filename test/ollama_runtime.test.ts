@@ -34,7 +34,7 @@ http
 `
 
 /** A .tar.zst like Ollama's for Linux: bin/ollama (and lib/ollama/…). */
-function archive(withProgram = true): Buffer {
+function archive(withProgram = true, padding = 0): Buffer {
   const from = mkdtempSync(join(tmpdir(), 'ollama-src-'))
   mkdirSync(join(from, 'bin'))
   mkdirSync(join(from, 'lib', 'ollama'), { recursive: true })
@@ -45,7 +45,8 @@ function archive(withProgram = true): Buffer {
   }
   const tar = execFileSync('tar', ['-c', '-C', from, 'bin', 'lib'])
   rmSync(from, { recursive: true, force: true })
-  return zstdCompressSync(tar)
+  // After its end, which tar stops reading at.
+  return zstdCompressSync(Buffer.concat([tar, Buffer.alloc(padding)]))
 }
 
 async function freePort(): Promise<number> {
@@ -76,6 +77,8 @@ describe("the app's own Ollama", () => {
   before(async () => {
     files.set('/ollama.tar.zst', archive())
     files.set('/empty.tar.zst', archive(false))
+    files.set('/padded.tar.zst', archive(true, 16 * 1024 * 1024))
+    files.set('/broken.tar.zst', Buffer.concat([archive().subarray(0, 300), Buffer.alloc(5000, 7)]))
     server = http.createServer((req, res) => {
       const body = files.get(req.url ?? '')
       if (!body) return void res.writeHead(404).end()
@@ -131,6 +134,12 @@ describe("the app's own Ollama", () => {
     assert.equal(await ask(), null, 'ends with the app')
   })
 
+  it('is unpacked even when tar stops reading at the end of the archive', async () => {
+    runtime = make('padded.tar.zst')
+    await runtime.install(() => undefined, new AbortController().signal)
+    assert.equal(runtime.installed(), true)
+  })
+
   it('is found again by the next start of the app', async () => {
     await runtime.install(() => undefined, new AbortController().signal)
     const later = make()
@@ -141,7 +150,8 @@ describe("the app's own Ollama", () => {
 
   for (const [file, why] of [
     ['missing.tar.zst', /HTTP 404/],
-    ['empty.tar.zst', /no Ollama in it/]
+    ['empty.tar.zst', /no Ollama in it/],
+    ['broken.tar.zst', /./]
   ] as const)
     it(`leaves nothing behind when it cannot be got: ${file}`, async () => {
       runtime = make(file)
