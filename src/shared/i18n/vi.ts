@@ -483,6 +483,7 @@ export const vi = {
       ai: 'AI',
       calendar: 'Lịch',
       account: 'Tài khoản',
+      feedback: 'Góp ý & báo lỗi',
       about: 'Giới thiệu'
     },
     systemDevice: 'Mặc định của hệ thống',
@@ -817,6 +818,31 @@ export const vi = {
         `Không thể khôi phục. Các sự kiện trên Google không bị xóa. Nhập ${email} để xác nhận.`,
       removeRun: 'Xóa vĩnh viễn',
       emailLabel: 'Email của bạn'
+    },
+    feedback: {
+      about: 'Gửi cho nhóm phát triển, kèm email tài khoản của bạn để nhóm có thể trả lời.',
+      kind: 'Loại',
+      kinds: { idea: 'Góp ý', bug: 'Báo lỗi' },
+      message: 'Nội dung',
+      ask: {
+        idea: 'Bạn muốn ứng dụng làm thêm hay làm khác điều gì?',
+        bug: 'Bạn đã làm gì, và ứng dụng đã làm gì?'
+      },
+      full: (max: number): string => `Đã đủ ${max} ký tự, không viết thêm được.`,
+      details: 'Kèm thông tin kỹ thuật',
+      detailsHint: 'Giúp tìm lỗi nhanh hơn. Không có nội dung trò chuyện, lịch hay API key.',
+      reading: 'Đang đọc…',
+      version: 'Phiên bản',
+      system: 'Hệ điều hành',
+      language: 'Ngôn ngữ',
+      model: 'Model AI',
+      noModel: 'không có hoặc chưa rõ',
+      errors: 'Lỗi gần đây',
+      noErrors: 'không có',
+      send: 'Gửi',
+      sending: 'Đang gửi…',
+      sent: 'Đã gửi. Cảm ơn bạn!',
+      copy: 'Sao chép để gửi cách khác'
     },
     about: {
       app: 'Ứng dụng',

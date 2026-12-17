@@ -8,6 +8,7 @@ import type {
   TtsVoice
 } from '../../shared/backend'
 import { describeError } from '../../shared/errors'
+import type { FeedbackDetails } from '../../shared/feedback'
 import { getLang, isLang, setLang, text } from '../../shared/i18n'
 import type {
   AgentCommandResult,
@@ -31,6 +32,7 @@ import type { BackendClient } from './backend-client'
 import type { BackendConfig } from './config'
 import type { LocalLlm } from '../llm/localLlm'
 import type { LocalSpeech } from '../speech/localSpeech'
+import { createErrorLog } from './errorLog'
 import { eventId, eventPatch } from './event-input'
 import { ApiError, readJson, send } from './http'
 import { LoginError } from './login'
@@ -38,6 +40,7 @@ import {
   apiKey,
   conversationId,
   conversationIds,
+  feedback,
   llmKeyChange,
   localModelId,
   llmProvider,
@@ -57,6 +60,8 @@ export type IpcHandlers = {
 /** What the handlers need from Electron itself (see src/main/desktop.ts). */
 export interface Desktop {
   info: Omit<AppInfoDTO, 'serverUrl'>
+  /** The operating system and its version. */
+  system: string
   applyWindowSettings(settings: WindowSettings): WindowSettingsResult
   /** Brings the window to the front, also when it is minimized. */
   showWindow(): void
@@ -160,6 +165,9 @@ const toPiperVoice = (v: TtsVoice): PiperVoiceModelInfo => ({
 export function createIpcHandlers(deps: HandlerDeps): IpcHandlers {
   const { client, api, config } = deps
   const now = deps.now ?? Date.now
+  const errors = createErrorLog(now)
+  /** The technical details the user was shown last: exactly those are sent. */
+  let shownDetails: Promise<FeedbackDetails> | null = null
   let signInAbort: AbortController | null = null
   let voicesCache: {
     userId: string
@@ -301,6 +309,27 @@ export function createIpcHandlers(deps: HandlerDeps): IpcHandlers {
     return (await api.history.titles(ids, result.installed ? result.answer : undefined)).items
   }
 
+  /** The model that answers: the one on this computer, with what keeps it from answering, or the online one. */
+  async function modelInUse(local: unknown): Promise<string | null> {
+    if (isLocalModel(local)) {
+      const state = (await deps.localLlm.status()).find(({ id }) => id === local)?.state
+      return localModelName(local) + (state === 'installed' ? '' : ` (${state ?? 'unknown'})`)
+    }
+    const { enabled, active, keys } = await api.me.llmKeys()
+    return (enabled && keys.find(({ provider }) => provider === active)?.model) || null
+  }
+
+  async function feedbackDetails(localModel: unknown): Promise<FeedbackDetails> {
+    const recent = errors.entries() // before asking for the model, which may fail too
+    return {
+      appVersion: deps.desktop.info.version,
+      system: deps.desktop.system,
+      language: getLang(),
+      model: await modelInUse(localModel).catch(() => null),
+      errors: recent
+    }
+  }
+
   async function runAgent(fn: () => Promise<AgentCommandResult>): Promise<AgentCommandResult> {
     if (!client.isSignedIn) return failure('UNAUTHORIZED', describeError('UNAUTHORIZED'))
     try {
@@ -310,7 +339,7 @@ export function createIpcHandlers(deps: HandlerDeps): IpcHandlers {
     }
   }
 
-  return {
+  return errors.watch<IpcHandlers>({
     listConversations: (arg) => guard(() => api.history.list(pageCursor(arg))),
     listConversationMessages: (arg) =>
       guard(() => {
@@ -376,6 +405,13 @@ export function createIpcHandlers(deps: HandlerDeps): IpcHandlers {
     showWindow: () => guard(async () => deps.desktop.showWindow()),
     getAppInfo: async () => ({ ...deps.desktop.info, serverUrl: config.baseUrl }),
     checkServer: () => checkServer(),
+    getFeedbackDetails: (arg) => (shownDetails = feedbackDetails(arg)),
+    sendFeedback: (arg) =>
+      guard(async () => {
+        const { kind, message, withDetails } = feedback(arg)
+        const details = withDetails ? await shownDetails : null
+        await api.feedback.send({ kind, message, ...(details ? { details } : {}) })
+      }),
     exportData: () =>
       guard(async () => {
         const data = await api.me.exportData()
@@ -671,5 +707,5 @@ export function createIpcHandlers(deps: HandlerDeps): IpcHandlers {
         return false
       }
     }
-  }
+  })
 }

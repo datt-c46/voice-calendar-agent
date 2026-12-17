@@ -444,6 +444,7 @@ export const zh: Messages = {
       ai: 'AI 模型',
       calendar: '日历',
       account: '账户',
+      feedback: '反馈与报错',
       about: '关于'
     },
     systemDevice: '系统默认设备',
@@ -767,6 +768,31 @@ export const zh: Messages = {
         `此操作无法撤销。Google 上的日程不会被删除。请输入 ${email} 以确认。`,
       removeRun: '永久删除',
       emailLabel: '您的邮箱'
+    },
+    feedback: {
+      about: '发送给开发团队，并附上你的账户邮箱，方便团队回复。',
+      kind: '类型',
+      kinds: { idea: '建议', bug: '报告问题' },
+      message: '内容',
+      ask: {
+        idea: '你希望应用增加或改进什么？',
+        bug: '你做了什么操作，应用出现了什么情况？'
+      },
+      full: (max: number): string => `已达到 ${max} 个字符的上限。`,
+      details: '附上技术信息',
+      detailsHint: '有助于更快找到原因。不包含聊天内容、日程或 API 密钥。',
+      reading: '正在读取…',
+      version: '版本',
+      system: '操作系统',
+      language: '语言',
+      model: 'AI 模型',
+      noModel: '没有或未知',
+      errors: '最近的错误',
+      noErrors: '无',
+      send: '发送',
+      sending: '正在发送…',
+      sent: '已发送，谢谢！',
+      copy: '复制后用其他方式发送'
     },
     about: {
       app: '应用',

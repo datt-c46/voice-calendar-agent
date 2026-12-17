@@ -24,6 +24,7 @@ import type {
   UpdateEventInput,
   UserDTO
 } from '../../shared/backend'
+import type { FeedbackDetails, FeedbackKind } from '../../shared/feedback'
 import type { LlmProvider } from '../../shared/llmProviders'
 import type { BackendClient } from './backend-client'
 
@@ -72,6 +73,10 @@ export function createBackendApi(client: BackendClient) {
       exportData: () =>
         client.request<unknown>('GET', '/me/export', undefined, { timeoutMs: SLOW_TIMEOUT_MS }),
       remove: () => client.request<void>('DELETE', '/me')
+    },
+    feedback: {
+      send: (input: { kind: FeedbackKind; message: string; details?: FeedbackDetails }) =>
+        client.request<{ id: string }>('POST', '/feedback', input)
     },
     history: {
       list: (cursor?: string) =>

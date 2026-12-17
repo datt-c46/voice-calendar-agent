@@ -30,6 +30,12 @@ const SHAPES: Record<SettingsTab, React.JSX.Element> = {
       <path d="M3.8 17a6.3 6.3 0 0 1 12.4 0" />
     </>
   ),
+  feedback: (
+    <>
+      <path d="M4.5 3.5h11A1.5 1.5 0 0 1 17 5v7.5a1.5 1.5 0 0 1-1.5 1.5H9l-4 3v-3h-.5A1.5 1.5 0 0 1 3 12.5V5a1.5 1.5 0 0 1 1.5-1.5Z" />
+      <path d="M10 6.3v3.2M10 11.7v.1" />
+    </>
+  ),
   about: (
     <>
       <circle cx="10" cy="10" r="7.2" />

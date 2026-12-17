@@ -469,6 +469,7 @@ export const en: Messages = {
       ai: 'AI',
       calendar: 'Calendar',
       account: 'Account',
+      feedback: 'Feedback & bugs',
       about: 'About'
     },
     systemDevice: 'System default',
@@ -811,6 +812,31 @@ export const en: Messages = {
         `This cannot be undone. Events at Google are not deleted. Type ${email} to confirm.`,
       removeRun: 'Delete for good',
       emailLabel: 'Your email'
+    },
+    feedback: {
+      about: 'Goes to the team, with the email of your account so that they can answer.',
+      kind: 'Type',
+      kinds: { idea: 'Idea', bug: 'Problem' },
+      message: 'Message',
+      ask: {
+        idea: 'What should the app do, or do differently?',
+        bug: 'What did you do, and what did the app do?'
+      },
+      full: (max: number): string => `That is all ${max} characters; no more fit in.`,
+      details: 'Add technical details',
+      detailsHint: 'Helps to find the cause. Never contains your chats, events or API keys.',
+      reading: 'Reading…',
+      version: 'Version',
+      system: 'Operating system',
+      language: 'Language',
+      model: 'AI model',
+      noModel: 'none or not known',
+      errors: 'Recent errors',
+      noErrors: 'none',
+      send: 'Send',
+      sending: 'Sending…',
+      sent: 'Sent. Thank you!',
+      copy: 'Copy to send it another way'
     },
     about: {
       app: 'Application',

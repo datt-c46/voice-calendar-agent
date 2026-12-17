@@ -152,6 +152,12 @@ function stubApi(calls: string[]): BackendApi {
         calls.push('me.remove')
       }
     },
+    feedback: {
+      send: async (input) => {
+        calls.push(`feedback.send:${JSON.stringify(input)}`)
+        return { id: 'f1' }
+      }
+    },
     agent: {
       devicePrompt: async (input) => {
         calls.push(`agent.devicePrompt:${JSON.stringify(input)}`)
@@ -252,6 +258,7 @@ describe('IPC handlers', () => {
   let saves: boolean
   const desktop: Desktop = {
     info: { version: '1.2.3', windowControls: true },
+    system: 'linux 7.0.0 x64',
     applyWindowSettings: (settings) => {
       calls.push(`desktop.window:${JSON.stringify(settings)}`)
       return { shortcutActive: settings.shortcut !== null }
@@ -1087,6 +1094,106 @@ describe('IPC handlers', () => {
         code: 'BACKEND_UNREACHABLE'
       })
       assert.deepEqual(asked, ['GET /health', 'GET /health'])
+    })
+  })
+
+  describe('feedback', () => {
+    const sent = (): unknown[] =>
+      calls
+        .filter((call) => call.startsWith('feedback.send:'))
+        .map((call) => JSON.parse(call.slice('feedback.send:'.length)))
+
+    it('sends an idea as it was written, without details', async () => {
+      await handlers.getFeedbackDetails(null)
+      await handlers.sendFeedback({ kind: 'idea', message: '  Thêm lịch âm\n', withDetails: false })
+      assert.deepEqual(sent(), [{ kind: 'idea', message: 'Thêm lịch âm' }])
+    })
+
+    it('sends the details the user was shown, not what went wrong since', async () => {
+      const list = api.calendar.list
+      api.calendar.list = async () => {
+        throw new ApiError(502, 'UPSTREAM_ERROR', 'Không đọc được "Họp với Lan"')
+      }
+      await assert.rejects(handlers.listEvents())
+      await assert.rejects(handlers.listEvents())
+      api.calendar.list = list
+      const details = await handlers.getFeedbackDetails(null)
+      assert.deepEqual(
+        { ...details, errors: details.errors.map(({ action, code }) => `${action} ${code}`) },
+        {
+          appVersion: '1.2.3',
+          system: 'linux 7.0.0 x64',
+          language: 'vi',
+          model: null,
+          errors: ['listEvents UPSTREAM_ERROR']
+        }
+      )
+      assert.ok(Math.abs(Date.parse(details.errors[0].at) - Date.now()) < 5000)
+
+      await assert.rejects(handlers.deleteConversation('x'))
+      await handlers.sendFeedback({ kind: 'bug', message: 'Không thấy lịch', withDetails: true })
+      assert.deepEqual(sent(), [{ kind: 'bug', message: 'Không thấy lịch', details }])
+      assert.equal(JSON.stringify(sent()).includes('Lan'), false)
+    })
+
+    it('names the model that answers', async () => {
+      const model = async (local: unknown): Promise<string | null> =>
+        (await handlers.getFeedbackDetails(local)).model
+      assert.equal(await model(MODEL), `${localModelName(MODEL)} (not-installed)`)
+      api.me.llmKeys = async () => ({
+        enabled: true,
+        active: 'openai',
+        keys: [
+          {
+            provider: 'openai',
+            configured: true,
+            keyHint: 'abcd',
+            model: 'gpt-x',
+            models: ['gpt-x']
+          }
+        ]
+      })
+      assert.equal(await model(null), 'gpt-x')
+      api.me.llmKeys = async () => {
+        throw new ApiError(0, 'BACKEND_UNREACHABLE', 'down')
+      }
+      assert.equal(await model(null), null)
+    })
+
+    it('remembers failures that are reported in an answer too, the newest ten', async () => {
+      api.agent.command = async () => {
+        throw new ApiError(429, 'RATE_LIMITED', 'slow down')
+      }
+      await handlers.executeCommand({ text: 'Mai có lịch gì?' })
+      const codes = async (): Promise<string[]> =>
+        (await handlers.getFeedbackDetails(null)).errors.map(({ code }) => code)
+      assert.deepEqual(await codes(), ['RATE_LIMITED'])
+      for (let i = 10; i < 22; i++) {
+        api.agent.command = async () => {
+          throw new ApiError(500, `HTTP_${i}`, 'x')
+        }
+        await handlers.executeCommand({ text: 'Mai có lịch gì?' })
+      }
+      const last = await codes()
+      assert.equal(last.length, 10)
+      assert.deepEqual([last[0], last[9]], ['HTTP_21', 'HTTP_12'])
+    })
+
+    it('refuses what the form cannot send, and passes on why it was not sent', async () => {
+      const fine = { kind: 'bug', message: 'Lỗi', withDetails: false }
+      for (const wrong of [
+        undefined,
+        { ...fine, kind: 'praise' },
+        { ...fine, message: ' \n' },
+        { ...fine, message: 5 },
+        { ...fine, message: 'x'.repeat(4001) }
+      ])
+        await assert.rejects(handlers.sendFeedback(wrong), /VALIDATION_ERROR/)
+      assert.deepEqual(sent(), [])
+      api.feedback.send = async () => {
+        throw new ApiError(0, 'BACKEND_UNREACHABLE', 'down')
+      }
+      await assert.rejects(handlers.sendFeedback(fine), /BACKEND_UNREACHABLE/)
     })
   })
 

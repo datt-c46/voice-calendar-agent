@@ -16,6 +16,7 @@ import { AiTab } from './AiTab'
 import { AppearanceTab } from './AppearanceTab'
 import { CalendarTab } from './CalendarTab'
 import { Button } from './controls'
+import { FeedbackTab } from './FeedbackTab'
 import { GeneralTab } from './GeneralTab'
 import { MicrophoneTab } from './MicrophoneTab'
 import { SpeechTab } from './SpeechTab'
@@ -30,6 +31,7 @@ const TABS: readonly SettingsTab[] = [
   'ai',
   'calendar',
   'account',
+  'feedback',
   'about'
 ]
 const NEXT_TAB: Partial<Record<string, number>> = {
@@ -140,6 +142,7 @@ export function SettingsDialog({
       />
     ),
     account: () => <AccountTab auth={auth} actions={actions} />,
+    feedback: () => <FeedbackTab account={auth.userEmail ?? ''} />,
     about: () => <AboutTab info={info} wake={wake} />
   }
 

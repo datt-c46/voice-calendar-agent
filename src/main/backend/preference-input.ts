@@ -1,4 +1,5 @@
 import type { LlmKeyChange, UserSettings } from '../../shared/backend'
+import { FEEDBACK_MAX_LENGTH, isFeedbackKind, type FeedbackRequest } from '../../shared/feedback'
 import { isLang } from '../../shared/i18n'
 import { MAX_TITLES_AT_ONCE, SHORTCUTS, TEXT_SIZES, type WindowSettings } from '../../shared/ipc'
 import { isLlmProvider, type LlmProvider } from '../../shared/llmProviders'
@@ -33,6 +34,14 @@ export function llmProvider(value: unknown): LlmProvider {
 /** Only a model of the list: nothing else is ever downloaded or deleted. */
 export function localModelId(value: unknown): LocalModelId {
   return isLocalModel(value) ? value : invalid('Unknown model')
+}
+
+export function feedback(value: unknown): FeedbackRequest {
+  const { kind, message, withDetails } = (value ?? {}) as Record<string, unknown>
+  const written = typeof message === 'string' ? message.trim() : ''
+  if (!isFeedbackKind(kind) || written === '' || written.length > FEEDBACK_MAX_LENGTH)
+    return invalid('Invalid feedback')
+  return { kind, message: written, withDetails: withDetails === true }
 }
 
 /** A pasted API key: the server checks whether its provider accepts it. */

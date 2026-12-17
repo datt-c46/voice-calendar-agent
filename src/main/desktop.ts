@@ -53,6 +53,7 @@ export function createDesktop(): Desktop {
 
   return {
     info: { version: app.getVersion(), windowControls: !onWayland() },
+    system: `${process.platform} ${process.getSystemVersion()} ${process.arch}`,
 
     applyWindowSettings({ textSize, alwaysOnTop, shortcut }): WindowSettingsResult {
       const window = mainWindow()

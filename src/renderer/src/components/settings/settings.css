@@ -77,8 +77,10 @@
 .settings-panels {
   min-width: 0;
   min-height: 0;
-  padding: 20px 24px 28px;
+  /* The scroll bar (10px) has its place at all times, or the content would get narrower whenever it comes. */
+  padding: 20px 14px 28px 24px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   overflow-wrap: anywhere;
 }
 
@@ -239,6 +241,23 @@
   background-color: var(--surface);
   color: var(--text);
   font: inherit;
+}
+
+textarea.settings-control {
+  display: block;
+  resize: vertical;
+}
+
+/* What is sent along, line for line. */
+.feedback-details {
+  width: 100%;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  color: var(--text-soft);
+  font-size: 13px;
+  list-style: none;
 }
 
 select.settings-control {
@@ -441,7 +460,7 @@ select.settings-control {
   }
 
   .settings-panels {
-    padding: 14px;
+    padding: 14px 4px 14px 14px;
   }
 
   .settings-row {

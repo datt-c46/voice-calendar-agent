@@ -20,6 +20,7 @@ import type {
   LlmKeysStatus,
   UpdateEventInput
 } from './backend'
+import type { FeedbackDetails, FeedbackRequest } from './feedback'
 import type { LlmProvider } from './llmProviders'
 import type { LocalModelId } from './localModels'
 import type { WakePhraseProblem } from './wakePhrase'
@@ -50,6 +51,8 @@ export const IPC = {
   showWindow: 'app:show-window',
   getAppInfo: 'app:info',
   checkServer: 'app:check-server',
+  getFeedbackDetails: 'feedback:details',
+  sendFeedback: 'feedback:send',
   checkWakePhrase: 'stt:check-wake-phrase',
   executeCommand: 'agent:execute-command',
   confirmAction: 'agent:confirm-action',
@@ -331,6 +334,10 @@ export interface CalendarAgentAPI {
   showWindow: () => Promise<void>
   getAppInfo: () => Promise<AppInfoDTO>
   checkServer: () => Promise<ServerCheckDTO>
+  /** `localModel`: the model on this computer, when it is the one that answers. */
+  getFeedbackDetails: (localModel: LocalModelId | null) => Promise<FeedbackDetails>
+  /** Sends an idea or a problem report to the team. */
+  sendFeedback: (request: FeedbackRequest) => Promise<void>
   /** Why the phrase cannot wake the assistant; null when it can. */
   checkWakePhrase: (preferences: AppPreferences) => Promise<WakePhraseProblem | null>
   executeCommand: (request: AgentCommandRequest) => Promise<AgentCommandResult>
