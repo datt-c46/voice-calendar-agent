@@ -1,12 +1,14 @@
-# voice-calendar-agent
+# Voice Calendar Agent
 
-An Electron application with React and TypeScript
+Trợ lý lịch bằng giọng nói (Electron + React + TypeScript).
+
+**Cài đặt cho người dùng** (chạy máy chủ bằng Docker chỉ với 1 khối lệnh, đổi cổng, cài app): [docs/install.md](docs/install.md).
 
 ## Kết nối voice-backend
 
 App là client mỏng của [`voice-backend`](../voice-backend): đăng nhập Google, lịch, agent, nhận dạng giọng nói (STT) và giọng đọc (Piper TTS) đều chạy trên server. Main process giữ token (mã hóa bằng `safeStorage`), renderer không bao giờ thấy token.
 
-1. Chạy backend (xem `../voice-backend/README.md`), app tìm nó ở `http://localhost:4001` (cổng của `npm run docker:up` bên backend).
+1. Chạy backend: bằng Docker theo [docs/install.md](docs/install.md), hoặc từ mã nguồn (xem `../voice-backend/README.md`). App tìm nó ở `http://localhost:4001`.
 2. Tạo `.env` từ `.env.example` nếu backend ở địa chỉ khác (`VOICE_BACKEND_URL`). App chỉ đọc các khóa `VOICE_BACKEND_*`, nên có thể xóa `GOOGLE_CLIENT_SECRET` / `GEMINI_API_KEY` cũ khỏi `.env` (và nên thu hồi chúng trên Google Cloud).
 3. `pnpm dev` → bấm **Đăng nhập bằng Google** (mở trình duyệt, loopback + PKCE). Với server dev có `AUTH_DEV_LOGIN_ENABLED=true`, đặt `VOICE_BACKEND_DEV_EMAIL` để có nút **Đăng nhập thử** (dùng lịch local trên server).
 
