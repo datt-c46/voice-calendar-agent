@@ -54,7 +54,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          Start-Process (Get-Item dist/*-setup.exe) -ArgumentList '/S' -Wait
+          Start-Process (Get-Item dist/*-setup.exe).FullName -ArgumentList '/S' -Wait
           node scripts/check-package.mjs "$env:LOCALAPPDATA/Programs/voice-calendar-agent/voice-calendar-agent.exe"
 
       - uses: actions/upload-artifact@v7

@@ -1,0 +1,2 @@
+# The same line ends on every system: the speech models read some of the files.
+* text=auto eol=lf

@@ -1,8 +1,10 @@
 /**
- * Checks a packaged app: the speech models and the native module are in it and work together, and its window opens.
+ * Checks a packaged app: the speech models and the native module are in it and work together, and its window opens with
+ * the app in it.
  * Run: node scripts/check-package.mjs <executable of the app> [its arguments]
  */
 import { execFile, spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -41,6 +43,25 @@ const { stdout } = await promisify(execFile)(app, ['-e', LISTEN, resources], {
 if (!/heard:".*"/.test(stdout)) throw new Error(`The speech model does not work: ${stdout}`)
 console.log('ok  the speech model works')
 
+/* eslint-disable @typescript-eslint/explicit-function-return-type */
+/** Whether the app is drawn in its window; the debugging port tells. */
+async function isDrawn() {
+  const signal = AbortSignal.timeout(5000)
+  const pages = await (await fetch(`http://127.0.0.1:${PORT}/json/list`, { signal })).json()
+  const page = pages.find(({ type }) => type === 'page')
+  if (!page) return false
+  const socket = new WebSocket(page.webSocketDebuggerUrl)
+  try {
+    await once(socket, 'open', { signal })
+    const expression = `document.querySelector('.command-input') !== null`
+    socket.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression } }))
+    const [{ data }] = await once(socket, 'message', { signal })
+    return JSON.parse(data).result?.result?.value === true
+  } finally {
+    socket.close()
+  }
+}
+
 const userData = await mkdtemp(join(tmpdir(), 'check-package-'))
 const child = spawn(
   app,
@@ -48,19 +69,14 @@ const child = spawn(
   { stdio: 'inherit' }
 )
 try {
-  let title = ''
-  for (let i = 0; i < 60 && !title; i++) {
+  let drawn = false
+  for (let i = 0; i < 60 && !drawn; i++) {
     await sleep(500)
     if (child.exitCode !== null) throw new Error(`The app ended with code ${child.exitCode}`)
-    const pages = await fetch(`http://127.0.0.1:${PORT}/json/list`).then(
-      (response) => response.json(),
-      () => []
-    )
-    title =
-      pages.find(({ type, url }) => type === 'page' && url.includes('index.html'))?.title ?? ''
+    drawn = await isDrawn().catch(() => false)
   }
-  if (!title) throw new Error('No window after 30 seconds')
-  console.log(`ok  the window is open: ${title}`)
+  if (!drawn) throw new Error('The app is not drawn in its window after 30 seconds')
+  console.log('ok  the app is drawn in its window')
 } finally {
   child.kill()
   await sleep(1000)
