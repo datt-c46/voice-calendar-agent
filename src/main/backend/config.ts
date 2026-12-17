@@ -1,4 +1,5 @@
-export const DEFAULT_BACKEND_URL = 'http://localhost:4000'
+/** Where `npm run docker:up` and the Docker run command of voice-backend put the server, so an installed app needs no .env. */
+export const DEFAULT_BACKEND_URL = 'http://localhost:4001'
 
 export interface BackendConfig {
   /** Origin (+ optional path prefix) of voice-backend, without trailing slash. */

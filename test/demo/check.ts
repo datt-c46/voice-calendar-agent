@@ -7,7 +7,7 @@
  *   pnpm demo:check --voice        as spoken: no commas, as speech recognition writes it, and "có" to every new event
  *   pnpm demo:check --write        only writes the conversations into the document
  *
- * The server is DEMO_BACKEND_URL, else VOICE_BACKEND_URL, else http://localhost:4000.
+ * The server is DEMO_BACKEND_URL, else VOICE_BACKEND_URL, else http://localhost:4001.
  */
 import { setTimeout as sleep } from 'node:timers/promises'
 import { dayAndHour, DEMO_TIME_ZONE, says, withDays } from './days'
@@ -42,7 +42,7 @@ type CalendarEvent = {
 const options = new Set(process.argv.slice(2))
 const voice = options.has('--voice')
 const server =
-  process.env['DEMO_BACKEND_URL'] ?? process.env['VOICE_BACKEND_URL'] ?? 'http://localhost:4000'
+  process.env['DEMO_BACKEND_URL'] ?? process.env['VOICE_BACKEND_URL'] ?? 'http://localhost:4001'
 const api = `${server.replace(/\/+$/, '')}/api/v1`
 let token = ''
 

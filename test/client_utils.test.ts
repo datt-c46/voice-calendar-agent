@@ -33,7 +33,8 @@ import { vi } from '../src/shared/i18n/vi'
 import { zh } from '../src/shared/i18n/zh'
 
 describe('resolveBackendConfig', () => {
-  it('defaults to localhost:4000', () => {
+  it('defaults to localhost:4001, the port of the server in Docker', () => {
+    assert.equal(DEFAULT_BACKEND_URL, 'http://localhost:4001')
     const c = resolveBackendConfig({})
     assert.equal(c.baseUrl, DEFAULT_BACKEND_URL)
     assert.equal(c.apiUrl, `${DEFAULT_BACKEND_URL}/api/v1`)

@@ -6,7 +6,7 @@ An Electron application with React and TypeScript
 
 App là client mỏng của [`voice-backend`](../voice-backend): đăng nhập Google, lịch, agent, nhận dạng giọng nói (STT) và giọng đọc (Piper TTS) đều chạy trên server. Main process giữ token (mã hóa bằng `safeStorage`), renderer không bao giờ thấy token.
 
-1. Chạy backend (xem `../voice-backend/README.md`), mặc định ở `http://localhost:4000`.
+1. Chạy backend (xem `../voice-backend/README.md`), app tìm nó ở `http://localhost:4001` (cổng của `npm run docker:up` bên backend).
 2. Tạo `.env` từ `.env.example` nếu backend ở địa chỉ khác (`VOICE_BACKEND_URL`). App chỉ đọc các khóa `VOICE_BACKEND_*`, nên có thể xóa `GOOGLE_CLIENT_SECRET` / `GEMINI_API_KEY` cũ khỏi `.env` (và nên thu hồi chúng trên Google Cloud).
 3. `pnpm dev` → bấm **Đăng nhập bằng Google** (mở trình duyệt, loopback + PKCE). Với server dev có `AUTH_DEV_LOGIN_ENABLED=true`, đặt `VOICE_BACKEND_DEV_EMAIL` để có nút **Đăng nhập thử** (dùng lịch local trên server).
 
@@ -124,4 +124,4 @@ Chạy `pnpm stt:model` trước, vì mô hình nghe câu gọi được đóng 
 
 Bản cài đặt nằm ở trang [Releases](https://github.com/datt-c46/voice-calendar-agent/releases). Để ra bản mới: đổi `version` trong `package.json`, viết `docs/releases/v<version>.md`, rồi đẩy tag `v<version>`. GitHub Actions (`.github/workflows/release.yml`) tạo file `.exe` và `.deb`, cài thử và mở thử từng bản (`scripts/check-package.mjs`), sau đó đăng lên trang Releases.
 
-App đã cài tìm server ở `http://localhost:4000`. Server ở chỗ khác thì đặt `VOICE_BACKEND_URL=…` trong file `.env` ở `%APPDATA%\voice-calendar-agent\` (Windows) hoặc `~/.config/voice-calendar-agent/` (Ubuntu).
+App đã cài tìm server ở `http://localhost:4001`, nên chạy máy chủ bằng Docker trên cùng máy là dùng được ngay. Server ở chỗ khác thì đặt `VOICE_BACKEND_URL=…` trong file `.env` ở `%APPDATA%\voice-calendar-agent\` (Windows) hoặc `~/.config/voice-calendar-agent/` (Ubuntu).
