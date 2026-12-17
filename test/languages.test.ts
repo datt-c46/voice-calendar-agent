@@ -98,6 +98,15 @@ describe('dates and speech in each language', () => {
     assert.equal(spoken[2], `Standup 09:00 ${zh.voice.to} 09:30.`)
   })
 
+  it('spells what the Vietnamese voice would say wrong, only for the voice', () => {
+    setLang('vi')
+    const { uiText, ttsText } = formatAgentResponse('Micro đang bật. Bấm vào micro để tắt.')
+    assert.equal(uiText, 'Micro đang bật. Bấm vào micro để tắt.')
+    assert.equal(ttsText, 'mi crô đang bật. Bấm vào mi crô để tắt.')
+    setLang('en')
+    assert.equal(formatAgentResponse('A micro test.').ttsText, 'A micro test.')
+  })
+
   it('splits Chinese sentences, which have no space between them', () => {
     assert.deepEqual(splitIntoSentences('明天有两个会议。第一个在9:30！还要新建吗？好的'), [
       '明天有两个会议。',
@@ -142,17 +151,17 @@ describe('saved preferences', () => {
   it('keep one wake phrase per language', () => {
     let changes = 0
     const stop = onWakePhraseChange(() => changes++)
-    assert.equal(wakePhraseOf('vi'), 'Này trợ lý')
+    assert.equal(wakePhraseOf('vi'), 'Chào trợ lý')
     saveWakePhrase('vi', '  Trợ lý   ơi! ')
     assert.equal(wakePhraseOf('vi'), 'Trợ lý ơi')
-    assert.equal(wakePhraseOf('en'), 'Hey calendar')
+    assert.equal(wakePhraseOf('en'), 'Hi agent')
     saveWakePhrase('en', 'Okay calendar')
     assert.deepEqual(
       [wakePhraseOf('vi'), wakePhraseOf('en'), wakePhraseOf('zh')],
       ['Trợ lý ơi', 'Okay calendar', '你好日历']
     )
-    saveWakePhrase('vi', 'Này trợ lý')
-    assert.equal(wakePhraseOf('vi'), 'Này trợ lý')
+    saveWakePhrase('vi', 'Chào trợ lý')
+    assert.equal(wakePhraseOf('vi'), 'Chào trợ lý')
     assert.equal(changes, 3)
     stop()
   })
@@ -160,7 +169,7 @@ describe('saved preferences', () => {
   it('ignore damaged storage', () => {
     for (const damaged of ['{', 'null', '[]', '{"vi":5,"fr":"Salut"}']) {
       stored.set('voice-calendar-wake-phrases', damaged)
-      assert.equal(wakePhraseOf('vi'), 'Này trợ lý', damaged)
+      assert.equal(wakePhraseOf('vi'), 'Chào trợ lý', damaged)
     }
   })
 })

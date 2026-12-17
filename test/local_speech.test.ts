@@ -70,25 +70,31 @@ const recorded = (s: number): Float32Array => seconds(s + END_OF_SPEECH_PAUSE_MS
 
 describe('wake phrase', () => {
   it('is found alone, with fillers, and before a command in one breath', () => {
-    assert.equal(command('NÀY TRỢ LÝ'), '')
-    assert.equal(command('NÀY TRỢ LÝ ƠI'), '')
-    assert.equal(command('NÀY TRỢ LÝ NGÀY MAI TÔI CÓ LỊCH GÌ'), 'NGÀY MAI TÔI CÓ LỊCH GÌ')
-    assert.equal(command('Ê NÀY TRỢ LÝ À XÓA LỊCH HỌP'), 'XÓA LỊCH HỌP')
-    assert.equal(command('thế nhé mai gặp này trợ lý đặt lịch họp'), 'đặt lịch họp')
+    assert.equal(command('CHÀO TRỢ LÝ'), '')
+    assert.equal(command('CHÀO TRỢ LÝ ƠI'), '')
+    assert.equal(command('CHÀO TRỢ LÝ NGÀY MAI TÔI CÓ LỊCH GÌ'), 'NGÀY MAI TÔI CÓ LỊCH GÌ')
+    assert.equal(command('Ê CHÀO TRỢ LÝ À XÓA LỊCH HỌP'), 'XÓA LỊCH HỌP')
+    assert.equal(command('thế nhé mai gặp chào trợ lý đặt lịch họp'), 'đặt lịch họp')
   })
 
   it('accepts what the small model writes for it', () => {
-    for (const heard of ['NAY TRỢ LÝ', 'NGÀI TRỢ LÝ', 'LẠI TRỞ LÝ', 'NAY CHỞ LÝ', 'TRỢ LÝ ƠI'])
+    for (const heard of ['TRÀO TRỢ LÝ', 'CHÁU TRỞ LÝ', 'CHÀO CHỞ LÝ', 'TRỢ LÝ ƠI', 'TRỢ LÝ'])
       assert.equal(command(heard), '', heard)
     assert.equal(command('TRỢ LÝ ĐẶT LỊCH HỌP'), 'ĐẶT LỊCH HỌP')
+    // The first syllable is easily heard wrong: something like it does when the rest is right.
+    for (const first of ['CAO', 'SAO', 'CHO', 'CẢ', 'TRÒ'])
+      assert.equal(command(`${first} TRỢ LÝ KIỂU NÀY`), 'KIỂU NÀY', first)
+    // The phrase of earlier versions.
+    assert.equal(command('NÀY TRỢ LÝ'), '')
+    assert.equal(command('NÀY TRỢ LÝ NGÀY MAI CÓ LỊCH GÌ'), 'NGÀY MAI CÓ LỊCH GÌ')
   })
 
   it('takes one last syllable that starts with a vowel for "ơi" heard badly', () => {
-    for (const heard of ['NÀY TRỢ LÝ Ở', 'NÀY TRỢ LÝ ẨN', 'NÀY TRỢ LÝ ƠI ƠN', 'TRỢ LÝ Ở'])
+    for (const heard of ['CHÀO TRỢ LÝ Ở', 'CHÀO TRỢ LÝ ẨN', 'CHÀO TRỢ LÝ ƠI ƠN', 'TRỢ LÝ Ở'])
       assert.equal(command(heard), '', heard)
-    assert.equal(command('NÀY TRỢ LÝ CÓ'), 'CÓ')
-    assert.equal(command('NÀY TRỢ LÝ HỦY'), 'HỦY')
-    assert.equal(command('NÀY TRỢ LÝ ĂN TRƯA LÚC MƯỜI HAI GIỜ'), 'ĂN TRƯA LÚC MƯỜI HAI GIỜ')
+    assert.equal(command('CHÀO TRỢ LÝ CÓ'), 'CÓ')
+    assert.equal(command('CHÀO TRỢ LÝ HỦY'), 'HỦY')
+    assert.equal(command('CHÀO TRỢ LÝ ĂN TRƯA LÚC MƯỜI HAI GIỜ'), 'ĂN TRƯA LÚC MƯỜI HAI GIỜ')
   })
 
   it('ignores people talking about an assistant, and everything else', () => {
@@ -97,8 +103,13 @@ describe('wake phrase', () => {
       'CÔ ẤY LÀM TRỢ LÝ GIÁM ĐỐC',
       'TÔI CẦN MỘT TRỢ LÝ MỚI',
       'NGÀY MAI TÔI CÓ LỊCH GÌ',
-      'NAY CHO Ý KIẾN NHÉ',
-      'NÀY TRỢ',
+      'TÌM TRỢ LÝ GIÁM ĐỐC',
+      'CẦN TRỢ LÝ',
+      'NHÀ TRỌ LÝ TƯỞNG CHO SINH VIÊN',
+      'CHÀO CHỊ LÝ CHỊ KHỎE KHÔNG',
+      'XIN CHÀO MỌI NGƯỜI',
+      'CHO TÔI HỎI LÝ DO',
+      'CHÀO TRỢ',
       ''
     ])
       assert.equal(command(other), null, other)
@@ -108,8 +119,10 @@ describe('wake phrase', () => {
     assert.equal(command('TRỢ LÝ ƠI ĐẶT LỊCH HỌP', 'Trợ lý ơi'), 'ĐẶT LỊCH HỌP')
     assert.equal(command('CHỢ LÍ ƠI', 'Trợ lý ơi'), '')
     assert.equal(command('XIN CHÀO LỊCH MAI CÓ GÌ', 'Xin chào lịch'), 'MAI CÓ GÌ')
+    // Only what the assistant is called wakes it without the first syllable.
+    assert.equal(command('CHÀO BẠN', 'Xin chào bạn'), null)
     // The default phrase stops working once another one is chosen.
-    assert.equal(command('NÀY TRỢ LÝ ĐẶT LỊCH HỌP', 'Xin chào lịch'), null)
+    assert.equal(command('CHÀO TRỢ LÝ ĐẶT LỊCH HỌP', 'Xin chào lịch'), null)
   })
 
   it('explains why a phrase cannot be used', () => {
@@ -140,6 +153,13 @@ describe('sounds of an English or Chinese phrase', () => {
       tokens: 'L EH1 T S HH EY1 K AE1 L AH0 N D ER0'
     })
     assert.deepEqual(englishTokens('hey hey', dictionary), { problem: 'too-short' })
+    // The default phrase also as the model writes it in a noisy room, each way on a line of its own.
+    const hiAgent = englishTokens(DEFAULT_WAKE_PHRASES.en, dictionary)
+    assert.ok('tokens' in hiAgent)
+    assert.deepEqual(hiAgent.tokens.split('\n').slice(0, 2), [
+      'HH AY1 EY1 JH AH0 N',
+      'h ǎi y ī zh èn'
+    ])
     assert.deepEqual(englishTokens('hey zyxcal', dictionary), { problem: 'unknown-word' })
     assert.deepEqual(englishTokens('hey '.repeat(7), dictionary), { problem: 'too-long' })
     for (const other of ['Này trợ lý', '你好日历', 'hey .* calendar', ''])
@@ -179,7 +199,7 @@ describe('numbersToDigits', () => {
 
 describe('createLocalSpeech', () => {
   it('returns the command after the wake phrase and where it starts', async () => {
-    const heard = await hears('NÀY TRỢ LÝ DỜI LỊCH HỌP SANG CHÍN GIỜ SÁNG THỨ HAI').listen(
+    const heard = await hears('CHÀO TRỢ LÝ DỜI LỊCH HỌP SANG CHÍN GIỜ SÁNG THỨ HAI').listen(
       seconds(5)
     )
     assert.deepEqual(heard, {
@@ -205,10 +225,10 @@ describe('createLocalSpeech', () => {
 
   it('takes the tail of the wake phrase for nothing, and a word after it for a command', async () => {
     // "HỪM" starts at 1.3 s, where the sound ends and the pause begins: too little of it for a word.
-    const tail = await hears('NÀY TRỢ LÝ HỪM', -0.6).listen(recorded(1.3))
+    const tail = await hears('CHÀO TRỢ LÝ HỪM', -0.6).listen(recorded(1.3))
     assert.deepEqual([tail.wake, tail.command], [true, false])
     // 0.3 s of it: a word the small model is not sure of, so the server has to hear it.
-    const word = await hears('NÀY TRỢ LÝ HỪM', -0.6).listen(recorded(1.6))
+    const word = await hears('CHÀO TRỢ LÝ HỪM', -0.6).listen(recorded(1.6))
     assert.deepEqual([word.wake, word.command, word.text], [true, true, null])
   })
 
@@ -220,7 +240,7 @@ describe('createLocalSpeech', () => {
   })
 
   it('only looks for the phrase in English and Chinese; the server hears the command', async () => {
-    const found = createLocalSpeech(models('NÀY TRỢ LÝ MAI CÓ LỊCH GÌ', -0.05, 1))
+    const found = createLocalSpeech(models('CHÀO TRỢ LÝ MAI CÓ LỊCH GÌ', -0.05, 1))
     for (const [language, phrase, commandAt] of [
       ['en', 'Hey calendar', 1],
       ['zh', '你好日历', 1.04] // the end of 历 is not part of the command
@@ -239,7 +259,7 @@ describe('createLocalSpeech', () => {
       const answer = await found.listen(recorded(1.4))
       assert.deepEqual([answer.wake, answer.command], [true, true])
     }
-    const other = createLocalSpeech(models('NÀY TRỢ LÝ', -0.05, null))
+    const other = createLocalSpeech(models('CHÀO TRỢ LÝ', -0.05, null))
     other.use('en', 'Hey calendar')
     assert.deepEqual(await other.listen(seconds(3)), {
       wake: false,
@@ -308,7 +328,7 @@ describe('createLocalSpeech', () => {
     })
     speech.use('en', 'unusable')
     await speech.listen(seconds(2))
-    assert.deepEqual(looked, ['Hey calendar'])
+    assert.deepEqual(looked, [DEFAULT_WAKE_PHRASES.en])
   })
 
   it('joins the pieces of a word', () => {

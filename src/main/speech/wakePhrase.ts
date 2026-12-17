@@ -42,6 +42,9 @@ const COMMAND_STARTS = new Set([
   ...['hôm', 'ngày', 'mai', 'sáng', 'trưa', 'chiều', 'tối', 'tuần', 'thứ', 'tôi', 'mình']
 ])
 
+/** What the assistant is: said alone it calls it, for then only the first syllable of the phrase was lost. */
+const ASSISTANT = 'trợ lý'
+
 const lower = (word: string): string => word.toLowerCase().normalize('NFC')
 const syllablesOf = (phrase: string): string[] => lower(cleanWakePhrase(phrase)).split(' ')
 
@@ -69,17 +72,24 @@ function split(syllable: string): { onset: string; rime: string } {
   return { onset, rime: syllable.slice(onset.length).replace(/y/g, 'i') }
 }
 
+function onsetDistance(a: string, b: string): number {
+  if (a === b) return 0
+  return ONSET_GROUPS.some((group) => group.includes(a) && group.includes(b)) ? 0.5 : 2
+}
+
 /** 0 = the same syllable (tones aside), 1 = one sound written differently, more = another syllable. */
 export function syllableDistance(heard: string, expected: string): number {
   const [a, b] = [split(plainSyllable(heard)), split(plainSyllable(expected))]
-  const onset =
-    a.onset === b.onset
-      ? 0
-      : ONSET_GROUPS.some((group) => group.includes(a.onset) && group.includes(b.onset))
-        ? 0.5
-        : 2
   const rime = a.rime === b.rime ? 0 : a.rime[0] === b.rime[0] ? 0.75 : 2
-  return onset + rime
+  return onsetDistance(a.onset, b.onset) + rime
+}
+
+/** It starts or ends like the expected syllable and is as open: "cao", "sao" or "cho" for "chào", but not "tìm". */
+function resembles(heard: string, expected: string): boolean {
+  const [a, b] = [split(plainSyllable(heard)), split(plainSyllable(expected))]
+  const open = (rime: string): boolean => /[aeiou]$/.test(rime)
+  if (open(a.rime) !== open(b.rime)) return false
+  return onsetDistance(a.onset, b.onset) < 2 || a.rime[0] === b.rime[0]
 }
 
 /** How far a phrase may be from what was heard, for each of its syllables. */
@@ -126,6 +136,10 @@ export function afterWakePhrase(words: readonly HeardWord[], phrase: string): nu
       const end = i + rest.length
       const next = skipFillers(words, end)
       if (next > end || COMMAND_STARTS.has(lower(words[next]?.text ?? ''))) return next
+      const asWritten = rest.every((syllable, k) => lower(words[i + k].text) === syllable)
+      const first = i > 0 ? words[i - 1].text : null
+      if (asWritten && first !== null && resembles(first, syllables[0])) return next
+      if (first === null && end === words.length && rest.join(' ') === ASSISTANT) return next
     }
   }
   return null

@@ -8,7 +8,10 @@ import {
   type WakePhraseProblem
 } from '../../shared/wakePhrase'
 
-/** The keyword model hears sounds, not letters: a phrase is given to it as its token line, or cannot be used. */
+/**
+ * The keyword model hears sounds, not letters: a phrase is given to it as its token line, or cannot be used. Several
+ * lines are several ways to hear it.
+ */
 export type KeywordTokens = { tokens: string } | { problem: WakePhraseProblem }
 
 const INITIAL = /^(?:zh|ch|sh|[bpmfdtnlgkhjqxrzcsyw])/
@@ -29,11 +32,22 @@ export function chineseTokens(phrase: string, known: ReadonlySet<string>): Keywo
     : { problem: 'unknown-word' }
 }
 
+/**
+ * How the model hears a phrase where that is not what the dictionary says. It knows English and Chinese, and in a noisy
+ * or echoing room it takes "Hi agent" for "hǎi yī zhèn"; the last T is hardly ever spoken. Measured in
+ * resources/kws-en-zh/README.md.
+ */
+const HEARD_AS: Readonly<Record<string, readonly string[]>> = {
+  'HI AGENT': ['HH AY1 EY1 JH AH0 N', 'h ǎi y ī zh èn', 'h ái y ī zh èn', 't ā y ī zh èn']
+}
+
 /** hey calendar → `HH EY1 K AE1 L AH0 N D ER0`; `pronunciations` is the text of the model's `en.phone`. */
 export function englishTokens(phrase: string, pronunciations: string): KeywordTokens {
   const words = cleanWakePhrase(phrase).toUpperCase().replace(/’/g, "'").split(' ')
   if (!words.every((word) => /^[A-Z][A-Z']*$/.test(word))) return { problem: 'wrong-script' }
   if (words.length > MAX_WAKE_WORDS) return { problem: 'too-long' }
+  const heard = HEARD_AS[words.join(' ')]
+  if (heard) return { tokens: heard.join('\n') }
   const phones: string[] = []
   for (const word of words) {
     const line = new RegExp(`^${word}[ \\t]+(.+)$`, 'm').exec(pronunciations)?.[1]

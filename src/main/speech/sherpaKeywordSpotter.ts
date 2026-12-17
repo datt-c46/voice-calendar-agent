@@ -55,7 +55,10 @@ export class SherpaKeywordSpotter implements WakeSpotter {
     const path = (file: keyof typeof KEYWORD_MODEL_FILES): string =>
       join(this.modelDir, KEYWORD_MODEL_FILES[file])
     const { default: sherpa } = await import('sherpa-onnx-node')
-    const keywords = `${tokens} @wake\n`
+    const keywords = tokens
+      .split('\n')
+      .map((line) => `${line} @wake\n`)
+      .join('')
     const engine = new sherpa.KeywordSpotter({
       featConfig: { sampleRate: SPEECH_SAMPLE_RATE, featureDim: 80 },
       modelConfig: {

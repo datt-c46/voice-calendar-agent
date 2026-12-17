@@ -119,7 +119,7 @@ describe('settings of this machine', () => {
     saveWakePhrase('en', 'Okay calendar')
     resetWakePhrases()
     stop()
-    assert.deepEqual([wakePhraseOf('vi'), wakePhraseOf('en')], ['Này trợ lý', 'Hey calendar'])
+    assert.deepEqual([wakePhraseOf('vi'), wakePhraseOf('en')], ['Chào trợ lý', 'Hi agent'])
     assert.equal(changes, 3)
   })
 })

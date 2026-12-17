@@ -2,8 +2,8 @@ import type { Lang } from './backend'
 
 /** What wakes the assistant in each language until the user writes their own phrase in Settings. */
 export const DEFAULT_WAKE_PHRASES: Readonly<Record<Lang, string>> = {
-  vi: 'Này trợ lý',
-  en: 'Hey calendar',
+  vi: 'Chào trợ lý',
+  en: 'Hi agent',
   zh: '你好日历'
 }
 
