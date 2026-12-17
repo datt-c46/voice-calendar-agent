@@ -24,6 +24,9 @@ export interface ITextToSpeechProvider {
    */
   speak(text: string, options?: SpeakOptions): Promise<void>
 
+  /** Gets ready to speak this text next, while what comes before it is heard; stop() forgets it. */
+  prepare?(text: string, options?: SpeakOptions): void
+
   /** Stop/cancel any ongoing speech immediately */
   stop(): void
 

@@ -1,4 +1,8 @@
-import type { CalendarAgentAPI, PiperSynthesizeResult } from '../../../../shared/ipc'
+import type {
+  CalendarAgentAPI,
+  PiperSynthesizeRequest,
+  PiperSynthesizeResult
+} from '../../../../shared/ipc'
 import { getLang, text as texts } from '../../../../shared/i18n'
 import { ITextToSpeechProvider } from './ITextToSpeechProvider'
 import { SpeakOptions, TTSVoice } from './types'
@@ -25,6 +29,12 @@ function getWindowApi(): CalendarAgentAPI | undefined {
 }
 
 const volumeOf = (options?: SpeakOptions): number => Math.max(0, Math.min(1, options?.volume ?? 1))
+
+const synthesisRequest = (text: string, options?: SpeakOptions): PiperSynthesizeRequest => ({
+  text,
+  language: getLang(),
+  ...(options?.rate !== undefined && options.rate !== 1 ? { rate: options.rate } : {})
+})
 
 /** Splits text into pieces of at most `max` chars, preferring sentence, then word boundaries. */
 export function chunkTextForTts(text: string, max = MAX_TTS_CHARS): string[] {
@@ -61,6 +71,10 @@ export class PiperTtsProvider implements ITextToSpeechProvider {
   private audioContext: AudioContext | null = null
   private currentSource: AudioBufferSourceNode | null = null
   private pendingResolve: (() => void) | null = null
+  /** The voice of the text said next, asked for while the one before it is heard. */
+  private prepared: { key: string; result: Promise<PiperSynthesizeResult> } | null = null
+  /** The voice that spoke last. */
+  private lastVoiceId = ''
 
   public async isAvailable(): Promise<boolean> {
     if (typeof window === 'undefined') return true
@@ -103,7 +117,7 @@ export class PiperTtsProvider implements ITextToSpeechProvider {
     if (!trimmed) return
 
     // Stop previous playback if any
-    this.stop()
+    this.halt()
     const generation = this.generation
 
     const api = getWindowApi()
@@ -114,15 +128,12 @@ export class PiperTtsProvider implements ITextToSpeechProvider {
 
     try {
       for (const chunk of chunkTextForTts(trimmed)) {
-        const result = await api.piperSynthesize({
-          text: chunk,
-          language: getLang(),
-          ...(options?.rate !== undefined && options.rate !== 1 ? { rate: options.rate } : {})
-        })
+        const result = await this.synthesize(api, synthesisRequest(chunk, options))
         await soundsOver()
         if (generation !== this.generation) return // stopped while synthesizing
         if (!result?.audioBase64) throw new Error('Piper TTS returned empty audio payload.')
         options?.onVoice?.(result.voiceId)
+        this.lastVoiceId = result.voiceId ?? ''
         await this.play(result, options)
         if (generation !== this.generation) return
       }
@@ -133,6 +144,31 @@ export class PiperTtsProvider implements ITextToSpeechProvider {
       options?.onError?.(errorObj)
       throw errorObj
     }
+  }
+
+  /**
+   * A voice from the internet takes seconds to make, so the next text is asked for while this one is heard. Not one of
+   * the server's own voices: they are made fast enough, and the server allows each user 30 requests a minute.
+   */
+  public prepare(text: string, options?: SpeakOptions): void {
+    const api = getWindowApi()
+    const [first] = chunkTextForTts(text)
+    if (!isGeminiVoice(this.lastVoiceId) || !api?.piperSynthesize || !first) return
+    const request = synthesisRequest(first, options)
+    const result = api.piperSynthesize(request)
+    result.catch(() => undefined) // it is asked for again when it is spoken
+    this.prepared = { key: JSON.stringify(request), result }
+  }
+
+  /** The prepared voice, when it is the one asked for and did not fail. */
+  private synthesize(
+    api: CalendarAgentAPI,
+    request: PiperSynthesizeRequest
+  ): Promise<PiperSynthesizeResult> {
+    const prepared = this.prepared
+    if (prepared?.key !== JSON.stringify(request)) return api.piperSynthesize(request)
+    this.prepared = null
+    return prepared.result.catch(() => api.piperSynthesize(request))
   }
 
   private getAudioContext(): AudioContext | null {
@@ -219,6 +255,17 @@ export class PiperTtsProvider implements ITextToSpeechProvider {
       options?.onEnd?.()
       this.settle(resolve)
     }
+    /** Too slow is better than silent: what cannot be played faster is played by Web Audio, at its own speed. */
+    const fail = (reason: unknown): void => {
+      if (this.currentAudio !== audio) return
+      console.warn('[PiperTtsProvider] Playback failed:', reason)
+      // At speed 1, Web Audio has been tried before.
+      const heard = (audio?.currentTime ?? 0) > 0
+      const ctx = heard || speed === 1 ? null : this.getAudioContext()
+      if (!ctx) return finish()
+      this.cleanupCurrentAudio()
+      void this.playInContext(ctx, audioData, mimeType, options, resolve)
+    }
     try {
       const blobUrl = URL.createObjectURL(new Blob([audioData], { type: mimeType || 'audio/wav' }))
       this.currentBlobUrl = blobUrl
@@ -233,12 +280,11 @@ export class PiperTtsProvider implements ITextToSpeechProvider {
         options?.onStart?.()
       }
       audio.onended = finish
-      audio.onerror = finish
+      audio.onerror = () => fail(audio?.error?.message)
       await routeToSpeaker(audio, options?.speakerId ?? '')
       if (this.currentAudio === audio) await audio.play()
     } catch (err) {
-      console.warn('[PiperTtsProvider] Playback failed:', err)
-      finish()
+      fail(err)
     }
   }
 
@@ -264,6 +310,12 @@ export class PiperTtsProvider implements ITextToSpeechProvider {
   }
 
   public stop(): void {
+    this.prepared = null
+    this.halt()
+  }
+
+  /** Ends what is heard now; what was prepared stays. */
+  private halt(): void {
     this.generation++
     if (this.currentSource) {
       try {

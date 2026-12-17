@@ -40,7 +40,7 @@ const WINDOW = 'electron.BrowserWindow.getAllWindows()[0]'
 
 /**
  * Notes what the app does with the microphone and the speakers, as `window.sound`. `played` has a `name` for the sounds
- * of the app, the voice has none.
+ * of the app, the voice has none, and a `speed` when the app itself speeds the voice up.
  */
 const LISTEN_IN = `(() => {
   const sound = (window.sound = { tracks: [], played: [] })
@@ -62,6 +62,16 @@ const LISTEN_IN = `(() => {
       volume: volumes.get(this)?.gain?.value
     })
     return play.apply(this, args)
+  }
+  const playElement = HTMLMediaElement.prototype.play
+  HTMLMediaElement.prototype.play = async function () {
+    await playElement.call(this)
+    sound.played.push({
+      seconds: this.duration,
+      speed: this.playbackRate,
+      speaker: this.sinkId,
+      volume: this.volume
+    })
   }
   const volumes = new WeakMap()
   const connect = AudioNode.prototype.connect
@@ -635,6 +645,72 @@ describe('settings (GUI)', { skip: hasDisplay ? false : 'no display', timeout: 3
     await close()
     await samples(vi.samples.items)
     backend.gemini.textAnswer = ''
+  })
+
+  it('AI: with a Gemini key its voice reads the answers, as fast as chosen, or else one of the server', async () => {
+    const { gemini } = backend
+    const sentences = ['Ngày xưa có một chú mèo.', 'Chú mèo rất thích ngủ.']
+    const piper = process.env['PIPER_BINARY_PATH']
+    await backend.restart({
+      TTS_PROVIDER: 'gemini',
+      ...(piper && { TTS_FALLBACK_PROVIDER: 'piper', PIPER_BINARY_PATH: piper })
+    })
+    await open('ai')
+    await fill(app, field(t.ai.key('Gemini')), 'e2e-good-key-000009876')
+    await press(t.ai.saveKey)
+    await app.waitFor(hasText(t.ai.keySaved), 'saved')
+    await open('speech')
+    const { voice } = t.speech
+    await app.waitFor(`${field(voice)}?.querySelector('[value^="gemini-"]')`, 'its voices')
+    assert.ok(await app.evaluate(hasText('1,50×')), 'the speed chosen before')
+    await close()
+
+    const speech = sentences.join(' ')
+    gemini.textAnswer = JSON.stringify({
+      intent: 'CHAT',
+      confidence: 0.95,
+      language: 'vi',
+      reply: speech,
+      speech
+    })
+    /** Length and speed of each sentence of the next answer, once the last one is over. */
+    const hear = async (): Promise<[seconds: number, speed?: number][]> => {
+      await forgetSounds()
+      const before = app.logs.length
+      assert.equal((await ask('Kể cho tôi một câu chuyện ngắn')).text, speech)
+      const over = (): RegExpExecArray | null =>
+        /Completed all 2 sentence\(s\) in (\d+)ms/.exec(app.logs.slice(before).join('\n'))
+      for (let i = 0; i < 150 && !over(); i++) await new Promise((r) => setTimeout(r, 100))
+      const heard = await app.evaluate<{ seconds: number; speed?: number }[]>(
+        'window.sound.played.filter(one => !one.name)'
+      )
+      const least = heard.reduce((sum, one) => sum + one.seconds / (one.speed ?? 1), 0)
+      const took = Number(over()?.[1])
+      assert.ok(took >= least * 1000, `heard for ${took} ms, of ${least} s`)
+      return heard.map(({ seconds, speed }) => [seconds, speed])
+    }
+    gemini.spoken.length = 0
+    assert.deepEqual(await hear(), [
+      [2, 1.5],
+      [2, 1.5]
+    ])
+    assert.deepEqual(gemini.spoken, sentences)
+    if (piper) {
+      gemini.speechStatus = 429
+      const heard = await hear()
+      assert.equal(heard.length, 2)
+      for (const [seconds, speed] of heard)
+        assert.ok(seconds > 0.5 && speed === undefined, 'which it speeds up itself')
+      gemini.speechStatus = 200
+    }
+
+    gemini.textAnswer = ''
+    await open('ai')
+    await press(t.ai.removeKey)
+    await confirm(t.ai.removeKey)
+    await app.waitFor(hasText(t.ai.inactive), 'AI off')
+    await close()
+    await backend.restart({ TTS_PROVIDER: 'mock', TTS_FALLBACK_PROVIDER: 'none' })
   })
 
   it('AI: the models on this computer are downloaded, used, changed, turned off and deleted', async () => {

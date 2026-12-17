@@ -1,5 +1,7 @@
 /** The answers read aloud and the sounds of the app, against stand-ins for the browser's audio. */
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, it } from 'node:test'
 import type { PiperSynthesizeRequest } from '../src/shared/ipc'
 import { PiperTtsProvider } from '../src/renderer/src/services/tts/piperProvider'
@@ -24,6 +26,10 @@ let cut: number
 let closeOutput: () => void
 /** Playback ends by itself; false: it goes on until it is stopped. */
 let ends: boolean
+/** What cannot play anything: an audio element, which tells so before or after it is asked to play, or Web Audio. */
+let broken: ('early element' | 'element' | 'web audio')[]
+/** How many voices had been asked for when each voice played through Web Audio was over. */
+let askedAtEnd: number[]
 
 /** `setSinkId` of both kinds of players. */
 class Player {
@@ -43,6 +49,7 @@ class FakeContext extends Player {
   }
   destination = {}
   async decodeAudioData(): Promise<object> {
+    if (broken.includes('web audio')) throw new Error('EncodingError')
     return {}
   }
   suspend = async (): Promise<void> => void (this.state = 'suspended')
@@ -76,7 +83,11 @@ class FakeContext extends Player {
           return
         }
         played.push(`web audio, volume ${volume}, speaker "${this.sinkId}"`)
-        if (ends) setImmediate(() => source.onended?.())
+        if (ends)
+          setImmediate(() => {
+            askedAtEnd.push(asked.length)
+            source.onended?.()
+          })
       },
       stop: () => {
         if (source.buffer?.name) cut++
@@ -95,8 +106,17 @@ class FakeAudio extends Player {
   currentTime = 0
   onplay: (() => void) | null = null
   onended: (() => void) | null = null
+  onerror: (() => void) | null = null
   private interrupt: ((error: Error) => void) | null = null
+  override async setSinkId(id: string): Promise<void> {
+    if (broken.includes('early element')) this.onerror?.()
+    return super.setSinkId(id)
+  }
   async play(): Promise<void> {
+    if (broken.includes('element')) {
+      setImmediate(() => this.onerror?.())
+      throw new Error('NotSupportedError')
+    }
     if (!ends)
       return new Promise((_resolve, reject) => {
         this.interrupt = reject
@@ -120,6 +140,8 @@ beforeEach(() => {
   asked = []
   voiceId = PIPER
   unplugged = new Set()
+  broken = []
+  askedAtEnd = []
   ends = true
   const stored = new Map<string, string>()
   globals.AudioContext = FakeContext
@@ -166,6 +188,85 @@ describe('sound of the answers', () => {
     saveDeviceSettings({ speechRate: 1 })
     await new TextToSpeechService().speak('Xin chào.')
     assert.deepEqual(played, ['web audio, volume 0.4, speaker "usb"'])
+  })
+
+  it('may be played from memory by the page', () => {
+    const page = readFileSync(join(__dirname, '../src/renderer/index.html'), 'utf8')
+    assert.match(page, /media-src [^;"]*blob:/)
+  })
+
+  it('is heard at its own speed when it cannot be played faster, and never waits for ever', async () => {
+    voiceId = GEMINI
+    saveDeviceSettings({ speechRate: 1.25, speechVolume: 0.4, speakerId: 'usb' })
+    for (const one of ['early element', 'element'] as const) {
+      broken = [one]
+      played = []
+      let ended = 0
+      await new TextToSpeechService().speak('Xin chào.', { onEnd: () => ended++ })
+      assert.deepEqual(played, ['web audio, volume 0.4, speaker "usb"'], one)
+      assert.equal(ended, 1, one)
+
+      broken = [one, 'web audio']
+      played = []
+      const provider = new PiperTtsProvider()
+      await provider.speak('Xin chào.', { rate: 1.25, speakerId: 'usb', onEnd: () => ended++ })
+      assert.deepEqual(played, [], one)
+      assert.equal(ended, 2, one)
+      assert.equal(provider.isSpeaking(), false, one)
+    }
+  })
+
+  it('asks for an online voice of each next sentence while the one before it is heard', async () => {
+    for (const [voice, atEnd] of [
+      [GEMINI, [2, 3, 3]],
+      [PIPER, [1, 2, 3]]
+    ] as const) {
+      voiceId = voice
+      asked = []
+      askedAtEnd = []
+      await new TextToSpeechService().speak('Câu một. Câu hai. Câu ba.')
+      assert.deepEqual(
+        asked.map(({ text }) => text),
+        ['Câu một.', 'Câu hai.', 'Câu ba.'],
+        voice
+      )
+      assert.deepEqual(askedAtEnd, atEnd, voice)
+    }
+    assert.equal(played.length, 6)
+  })
+
+  it('forgets the voice it got ready when it is stopped, and asks again for one that failed', async () => {
+    voiceId = GEMINI
+    const tts = new TextToSpeechService()
+    ends = false
+    const first = tts.speak('Câu một. Câu hai.')
+    for (let i = 0; i < 100 && asked.length < 2; i++) await new Promise((r) => setTimeout(r, 5))
+    tts.stop()
+    await first
+    ends = true
+    await tts.speak('Câu hai.')
+    assert.deepEqual(
+      asked.map(({ text }) => text),
+      ['Câu một.', 'Câu hai.', 'Câu hai.']
+    )
+    assert.equal(played.length, 2)
+
+    asked = []
+    played = []
+    const api = (globals.window as { api: Record<string, unknown> }).api
+    const synthesize = api.piperSynthesize as (request: PiperSynthesizeRequest) => Promise<unknown>
+    let failures = 1
+    api.piperSynthesize = async (request: PiperSynthesizeRequest) => {
+      if (request.text !== 'Câu hai.' || failures-- <= 0) return synthesize(request)
+      asked.push(request)
+      throw new Error('TTS_UNAVAILABLE')
+    }
+    await tts.speak('Câu một. Câu hai.')
+    assert.deepEqual(
+      asked.map(({ text }) => text),
+      ['Câu một.', 'Câu hai.', 'Câu hai.']
+    )
+    assert.equal(played.length, 2)
   })
 
   it('comes from the default speaker when the chosen one was unplugged', async () => {

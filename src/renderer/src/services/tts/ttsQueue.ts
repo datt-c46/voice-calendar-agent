@@ -44,6 +44,8 @@ export class TTSQueue {
   private activeReject: ((err: Error) => void) | null = null
   private activeStream: IResponseStream | null = null
   private isStreamActive = false
+  /** The sentence whose voice has been asked for ahead; -1: none. */
+  private preparedIndex = -1
 
   private maxQueueSize = 50
   private highWaterMark = 30
@@ -151,6 +153,7 @@ export class TTSQueue {
 
     this.items = [...sentences]
     this.currentIndex = 0
+    this.preparedIndex = -1
     this.activeOptions = options
     this.state = 'queued'
     this.error = null
@@ -213,6 +216,7 @@ export class TTSQueue {
 
     this.items = []
     this.currentIndex = 0
+    this.preparedIndex = -1
     this.activeOptions = options
     this.state = 'queued'
     this.error = null
@@ -276,6 +280,7 @@ export class TTSQueue {
 
         console.log(`[TTS Queue] Incremental sentence queued (${this.items.length}): "${sentence}"`)
         this.notifyListeners()
+        if (this.provider.isSpeaking()) this.prepareNext(generation)
 
         if (!this.isProcessing) {
           void this.processQueue(generation)
@@ -313,6 +318,7 @@ export class TTSQueue {
 
         console.log(`[TTS Queue] Flushed final sentence (${this.items.length}): "${sentence}"`)
       }
+      if (this.provider.isSpeaking()) this.prepareNext(generation)
 
       this.isStreamActive = false
       this.notifyListeners()
@@ -385,6 +391,7 @@ export class TTSQueue {
 
     this.items = []
     this.currentIndex = 0
+    this.preparedIndex = -1
     this.isProcessing = false
 
     try {
@@ -512,7 +519,7 @@ export class TTSQueue {
       )
 
       try {
-        await this.provider.speak(sentence, this.activeOptions)
+        await this.provider.speak(sentence, this.optionsFor(gen))
 
         // Check generation again after await
         if (gen !== this.currentGeneration) {
@@ -553,6 +560,27 @@ export class TTSQueue {
     if (!this.isStreamActive && this.currentIndex >= this.items.length) {
       this.finishGeneration(gen)
     }
+  }
+
+  /** The options of the answer; once a sentence is heard, the next one gets ready. */
+  private optionsFor(gen: number): SpeakOptions {
+    const options = this.activeOptions
+    return {
+      ...options,
+      onStart: () => {
+        this.prepareNext(gen)
+        options?.onStart?.()
+      }
+    }
+  }
+
+  /** Asks for the voice of the sentence after the one that is heard, so that no pause falls between them. */
+  private prepareNext(gen: number): void {
+    const next = this.currentIndex + 1
+    if (gen !== this.currentGeneration || next <= this.preparedIndex || next >= this.items.length)
+      return
+    this.preparedIndex = next
+    this.provider.prepare?.(this.items[next], this.activeOptions)
   }
 
   private notifyListeners(): void {

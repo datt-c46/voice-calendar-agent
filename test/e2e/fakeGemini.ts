@@ -1,7 +1,8 @@
 /**
- * Local stand-in for the Gemini REST API (`POST /v1beta/models/<model>:generateContent`, and `GET /v1beta/models`,
- * which voice-backend uses to check a user's key). voice-backend's @google/genai client is pointed at it with
- * GOOGLE_GEMINI_BASE_URL, so the real STT code path runs end to end without a Google account or network access.
+ * Local stand-in for the Gemini REST API (`POST /v1beta/models/<model>:generateContent`, `:streamGenerateContent` for
+ * speech, and `GET /v1beta/models`, which voice-backend uses to check a user's key). voice-backend's @google/genai
+ * client is pointed at it with GOOGLE_GEMINI_BASE_URL, so the real STT and TTS code paths run end to end without a
+ * Google account or network access.
  */
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -28,6 +29,10 @@ export interface FakeGemini {
   textStatus: number
   /** What the model writes when it gets no audio. */
   textAnswer: string
+  /** The texts it was asked to read aloud. */
+  spoken: string[]
+  /** HTTP status of the answers to those. */
+  speechStatus: number
   /** It thinks until this is done, when it gets no audio. */
   thinking?: Promise<void>
   /** Names a conversation after the messages it gets of it; without a pause for thought. */
@@ -52,6 +57,12 @@ function toBeNamed(parts: readonly Part[]): Map<number, string[]> {
   return conversations
 }
 
+/** Two seconds of silence, as Gemini sends it. */
+const SPEECH = {
+  mimeType: 'audio/L16;codec=pcm;rate=24000',
+  data: Buffer.alloc(2 * 24_000 * 2).toString('base64')
+}
+
 export async function startFakeGemini(): Promise<FakeGemini> {
   const fake: Omit<FakeGemini, 'url' | 'close'> = {
     transcripts: [],
@@ -59,6 +70,8 @@ export async function startFakeGemini(): Promise<FakeGemini> {
     fail: null,
     textStatus: 200,
     textAnswer: '',
+    spoken: [],
+    speechStatus: 200,
     titleOf: ([first]) => first ?? ''
   }
 
@@ -79,7 +92,7 @@ export async function startFakeGemini(): Promise<FakeGemini> {
         )
         return
       }
-      const match = /\/models\/([^/:]+):generateContent$/.exec(path)
+      const match = /\/models\/([^/:]+):(generateContent|streamGenerateContent)$/.exec(path)
       if (req.method !== 'POST' || !match) {
         res.writeHead(404, { 'content-type': 'application/json' })
         res.end(JSON.stringify({ error: { code: 404, message: 'not found', status: 'NOT_FOUND' } }))
@@ -93,6 +106,21 @@ export async function startFakeGemini(): Promise<FakeGemini> {
         parts = body.contents?.flatMap((c) => c.parts ?? []) ?? []
       } catch {
         // malformed body: treated as a text request
+      }
+      if (match[2] === 'streamGenerateContent') {
+        fake.spoken.push(parts.map(({ text }) => text ?? '').join(''))
+        const { speechStatus } = fake
+        if (speechStatus === 200) {
+          const content = { role: 'model', parts: [{ inlineData: SPEECH }] }
+          res.writeHead(200, { 'content-type': 'text/event-stream' })
+          res.end(
+            `data: ${JSON.stringify({ candidates: [{ content, finishReason: 'STOP' }] })}\n\n`
+          )
+        } else {
+          res.writeHead(speechStatus, { 'content-type': 'application/json' })
+          res.end(JSON.stringify({ error: { code: speechStatus, message: 'fake failure' } }))
+        }
+        return
       }
       const audio = parts.find((p) => p.inlineData)?.inlineData
       const unnamed = toBeNamed(parts)
