@@ -26,7 +26,7 @@ Nếu ít thời gian, nên chọn **1, 2, 4, 5 và 8**: đủ đặt, hỏi l�
 3. Trong **Cài đặt**: ngôn ngữ để **Tiếng Việt** (tab **Chung**), tab **Micro** thử micro một lần.
 4. Không cần AI: các câu dưới đây trợ lý tự hiểu, không hỏi mô hình nào, nên trả lời ngay. Trong tab **AI**, nên để **Local** hoặc không dùng API key. Đang dùng mô hình trực tuyến thì câu trả lời có thể khác chữ so với bài này.
 
-**Nói hay gõ đều được.** Muốn nói thì gọi "Này trợ lý" (hoặc bấm nút micro ở đầu ô nhập), chờ tiếng báo rồi nói. Hai điểm khác khi nói:
+**Nói hay gõ đều được.** Muốn nói thì gọi "Chào trợ lý" (hoặc bấm nút micro ở đầu ô nhập), chờ tiếng báo rồi nói. Hai điểm khác khi nói:
 
 - Đặt lịch mới bằng giọng nói thì trợ lý đọc lại và chờ bạn nói **"có"** mới ghi vào lịch, phòng khi nghe nhầm. Gõ chữ thì ghi luôn.
 - Chữ nghe được hiện ngay trong khung chat. Nếu nghe nhầm, nói "không" rồi nói lại, hoặc gõ câu đó.
