@@ -5,17 +5,19 @@ import { useDeviceSettings } from '../../hooks/useDeviceSettings'
 import { useLang, useText } from '../../hooks/useText'
 import { saveDeviceSettings } from '../../utils/deviceSettings'
 import { languagePatch } from '../../utils/voices'
-import { Section, SelectRow, SwitchRow } from './controls'
+import { Button, Row, Section, SelectRow, SwitchRow } from './controls'
 
 export function GeneralTab({
   account,
   voices,
-  windowControls
+  windowControls,
+  onStartTour
 }: {
   account: AccountControls | null
   /** null while they are not known. */
   voices: PiperVoiceModelInfo[] | null
   windowControls: boolean
+  onStartTour: () => void
 }): React.JSX.Element {
   const t = useText().settings.general
   const shown = useLang()
@@ -47,6 +49,13 @@ export function GeneralTab({
           />
         </Section>
       )}
+      <Section title={t.help}>
+        <Row id="general-tour" label={t.tour} hint={t.tourHint}>
+          <Button onClick={onStartTour} aria-describedby="general-tour-label">
+            {t.tourRun}
+          </Button>
+        </Row>
+      </Section>
     </>
   )
 }

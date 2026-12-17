@@ -406,7 +406,8 @@ export const zh: Messages = {
     serverVoice: '服务器默认语音',
     noVoice: '系统中没有可用的语音。',
     otherVoice: (voice) => `系统没有中文语音，正在使用默认语音：${voice}。`,
-    to: '到'
+    to: '到',
+    spelled: (text) => text
   },
   conversations: {
     title: '对话',
@@ -426,6 +427,75 @@ export const zh: Messages = {
     removeText: '其中的消息无法恢复，您的日历不受影响。',
     removeConfirm: '删除',
     cancel: '取消'
+  },
+  tour: {
+    label: '使用指南',
+    start: '开始',
+    later: '以后再说',
+    next: '继续',
+    finish: '完成',
+    skipStep: '跳过这一步',
+    close: '退出指南',
+    mute: '关闭指南语音',
+    unmute: '打开指南语音',
+    fill: '填入示例',
+    steps: {
+      signIn: {
+        title: '请先登录',
+        text: '请点击发亮的按钮登录，之后指南会继续。',
+        waiting: '请在刚打开的浏览器中登录，然后回到这里。'
+      },
+      welcome: {
+        title: '欢迎！',
+        text: '这是你的日历助手。说话或者打字都行，助手会帮你安排、修改和查看日程。请跟着屏幕上发亮的地方操作，大约只需一分钟。'
+      },
+      sample: {
+        title: '一句话就行',
+        text: '想做什么，直接告诉助手就行。请点击发亮的例子试一试。'
+      },
+      write: {
+        title: '一句话就行',
+        text: '请在这里输入你的需要，或使用示例，然后点击发送。'
+      },
+      send: {
+        title: '发给助手',
+        text: '句子已经在输入框里了。现在请点击发送。',
+        waiting: '助手正在回答…'
+      },
+      answer: {
+        title: '回答在这里',
+        text: '助手会在聊天区回答。是否朗读回答，可以在设置的声音页中选择。'
+      },
+      mic: {
+        title: '用说话代替打字',
+        text: '现在用语音试试。请点击发亮的麦克风。',
+        opening: '正在打开麦克风…',
+        say: '助手正在听。请说：',
+        working: '助手正在处理你说的话…',
+        failed: (reason) => `${reason}你可以点击麦克风重试，或跳过这一步。`
+      },
+      micOff: {
+        title: '关闭麦克风',
+        text: '助手听到了，并在聊天区回答了你。说完后，请点击四个圆点关闭麦克风。'
+      },
+      wake: {
+        title: '不用点击也能唤醒',
+        text: (phrase) => `勾选这里后，只要说“${phrase}”，助手就会开始听。`,
+        on: (phrase) => `已打开。应用开着时，先说“${phrase}”，再说你的需要。`
+      },
+      agenda: {
+        title: '你的日程',
+        text: '即将到来和刚过去的日程都在这里。点击一个就能查看或修改。'
+      },
+      conversations: {
+        title: '你的对话',
+        text: '以前的对话都保存在这里，可以重新打开并继续。'
+      },
+      settings: {
+        title: '设置',
+        text: '颜色、背景、朗读和麦克风，都可以在设置里修改。想再看一次指南，请打开通用页。祝你使用愉快！'
+      }
+    }
   },
   settings: {
     loading: '正在加载设置…',
@@ -456,7 +526,11 @@ export const zh: Messages = {
       languageHint: '助手只用这种语言聆听、回答和朗读，界面也会随之切换。',
       window: '窗口',
       alwaysOnTop: '窗口始终置顶',
-      alwaysOnTopHint: '助手窗口不会被其他窗口遮住。'
+      alwaysOnTopHint: '助手窗口不会被其他窗口遮住。',
+      help: '帮助',
+      tour: '使用指南',
+      tourHint: '再看一次逐步引导，就像第一次打开应用时那样。',
+      tourRun: '查看指南'
     },
     appearance: {
       sample: {

@@ -1,0 +1,142 @@
+/*
+ * The tour for new users (Tour.tsx): what a step is about is lit, the rest is dark, the guide stands beside it. Where
+ * the light and the guide are comes from spotlight.ts; how they move there is in motion.css.
+ */
+.tour {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  pointer-events: none;
+}
+/* Takes every click but those on the lit part, when that is to be used. */
+.tour-shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+}
+.tour[data-lit][data-usable] .tour-shade {
+  --right: calc(var(--light-x) + var(--light-w));
+  --bottom: calc(var(--light-y) + var(--light-h));
+  clip-path: polygon(
+    evenodd,
+    0 0,
+    100% 0,
+    100% 100%,
+    0 100%,
+    0 0,
+    var(--light-x) var(--light-y),
+    var(--right) var(--light-y),
+    var(--right) var(--bottom),
+    var(--light-x) var(--bottom),
+    var(--light-x) var(--light-y)
+  );
+}
+/* The dark is the shadow of the light. */
+.tour-light {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--light-w);
+  height: var(--light-h);
+  border-radius: var(--light-r);
+  box-shadow: 0 0 0 max(200vw, 200vh) rgba(3, 14, 14, 0.56);
+  translate: var(--light-x) var(--light-y);
+}
+.tour[data-lit] .tour-light::before,
+.tour[data-lit][data-usable] .tour-light::after {
+  position: absolute;
+  inset: 0;
+  border: 3px solid #2dd4bf;
+  border-color: oklch(from #2dd4bf var(--turned));
+  border-radius: inherit;
+  content: '';
+}
+
+.tour-guide {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: min(340px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  padding: 14px 16px 14px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+  color: var(--text);
+  pointer-events: auto;
+  translate: var(--guide-x) var(--guide-y);
+}
+.tour-guide:focus {
+  outline: none;
+}
+.tour-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: 4px;
+}
+.tour-head h2 {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  line-height: 1.4;
+}
+.tour-tool {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-soft);
+}
+.tour-tool:hover {
+  background: var(--surface-muted);
+  color: var(--text);
+}
+.tour-close {
+  margin-right: -6px;
+  font-size: 22px;
+  line-height: 1;
+}
+.tour-guide p {
+  margin: 0;
+  color: var(--text-soft);
+  text-wrap: pretty;
+}
+.tour-example {
+  display: block;
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--primary-soft);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+}
+.tour-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 10px;
+  margin-top: 14px;
+}
+.tour-progress {
+  flex: 1 1 60px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--surface-muted);
+}
+.tour-progress i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+}

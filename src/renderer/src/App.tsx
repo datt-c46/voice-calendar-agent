@@ -18,6 +18,8 @@ import { ModelBadge } from './components/ModelBadge'
 import { VoiceWorkspace } from './components/VoiceWorkspace'
 import { SettingsDialog } from './components/settings/SettingsDialog'
 import type { SettingsTab } from './components/settings/TabIcon'
+import { Tour } from './tour/Tour'
+import { useTour } from './tour/useTour'
 import { AgentExecutionResult } from './hooks/useVoiceActivity'
 import { defaultTtsService } from './services/tts/ttsService'
 import { spokenReply } from './services/tts/responseFormatter'
@@ -131,6 +133,7 @@ export function App(): React.JSX.Element {
   const [auth, setAuth] = useState<AuthStatusDTO | null>(null)
   const [calendar, setCalendar] = useState<CalendarStatusDTO | null>(null)
   const [signingIn, setSigningIn] = useState(false)
+  const tour = useTour()
   const [isProcessing, setIsProcessing] = useState(false)
   // Connecting or disconnecting Google puts another calendar behind the same account.
   const agenda = useAgenda(
@@ -554,10 +557,19 @@ export function App(): React.JSX.Element {
     else setDrawerOpen(true)
   }
   /** Then the user can say or type right away what comes next. */
+  const focusInput = (): void => {
+    requestAnimationFrame(() => inputRef.current?.focus()) // what lay over it is gone by then
+  }
   const leaveSidebar = (): void => {
     setDrawerOpen(false)
-    requestAnimationFrame(() => inputRef.current?.focus()) // a list over the chat is gone by then
+    focusInput()
   }
+  // Without the server there is nothing to try: the first tour waits for a start with it.
+  const canTour = auth !== null && auth.error !== 'BACKEND_UNREACHABLE'
+  const showTour =
+    (tour.open === 'asked' || (tour.open === 'first' && canTour)) &&
+    !settingsOpen &&
+    editing === null
 
   return (
     <div className={`app-container${sidebarOpen && sidebarFits ? ' has-sidebar' : ''}`}>
@@ -578,7 +590,10 @@ export function App(): React.JSX.Element {
         theme={theme}
         sidebarOpen={sidebarOpen}
         onToggleSidebar={toggleSidebar}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={() => {
+          tour.end() // its last step leads there
+          setSettingsOpen(true)
+        }}
         model={
           model &&
           signedIn && (
@@ -659,16 +674,33 @@ export function App(): React.JSX.Element {
         }
       >
         {(voice) => (
-          <CommandInput
-            text={draft}
-            onChange={setDraft}
-            inputRef={inputRef}
-            disabled={!signedIn}
-            llm={llm}
-            isProcessing={isProcessing}
-            onSendCommand={(text) => void handleSendCommand(text)}
-            voice={voice}
-          />
+          <>
+            <CommandInput
+              text={draft}
+              onChange={setDraft}
+              inputRef={inputRef}
+              disabled={!signedIn}
+              llm={llm}
+              isProcessing={isProcessing}
+              onSendCommand={(text) => void handleSendCommand(text)}
+              voice={voice}
+            />
+            {showTour && (
+              <Tour
+                signedIn={signedIn}
+                signingIn={signingIn}
+                draft={draft}
+                processing={isProcessing}
+                messages={messages}
+                voice={voice}
+                onDraft={setDraft}
+                onEnd={() => {
+                  tour.end()
+                  focusInput()
+                }}
+              />
+            )}
+          </>
         )}
       </VoiceWorkspace>
       {signedIn && editing && (
@@ -690,6 +722,12 @@ export function App(): React.JSX.Element {
           signingIn={signingIn}
           wake={wake}
           shortcutActive={shortcutActive}
+          onStartTour={() => {
+            setSettingsOpen(false)
+            saveDeviceSettings({ folded: [] }) // it points at what is in the cards
+            startNewThread() // what is tried out does not go into the conversation on screen
+            tour.begin()
+          }}
           onSettingsSaved={handleSettingsSaved}
           actions={{
             connectGoogle: signInWithGoogle,

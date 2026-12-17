@@ -55,6 +55,8 @@ interface SettingsDialogProps {
   wake: WakePhrase
   shortcutActive: boolean
   actions: AccountActions
+  /** Shows the user around again. */
+  onStartTour: () => void
   /** Runs for every account setting the server has taken. */
   onSettingsSaved: (patch: Partial<UserSettings>) => void
 }
@@ -69,6 +71,7 @@ export function SettingsDialog({
   wake,
   shortcutActive,
   actions,
+  onStartTour,
   onSettingsSaved
 }: SettingsDialogProps): React.JSX.Element {
   const { app, settings: t } = useText()
@@ -124,6 +127,7 @@ export function SettingsDialog({
         account={account}
         voices={voices.status === 'ready' ? voices.value : null}
         windowControls={windowControls}
+        onStartTour={onStartTour}
       />
     ),
     appearance: () => <AppearanceTab />,

@@ -60,6 +60,8 @@ export interface DeviceSettings extends WindowSettings {
   sidebar: boolean
   /** The cards of the right column of which only the title line is shown. */
   folded: readonly SidePanel[]
+  /** The user has been through the tour for new users, or has closed it. */
+  tourSeen: boolean
 }
 
 export const DEFAULT_DEVICE_SETTINGS: Readonly<DeviceSettings> = {
@@ -93,7 +95,8 @@ export const DEFAULT_DEVICE_SETTINGS: Readonly<DeviceSettings> = {
   localLlm: false,
   localModel: DEFAULT_LOCAL_MODEL,
   sidebar: true,
-  folded: []
+  folded: [],
+  tourSeen: false
 }
 
 const oneOf =
@@ -140,7 +143,8 @@ const VALID: { [K in keyof DeviceSettings]: (value: unknown) => boolean } = {
   localLlm: isBoolean,
   localModel: isLocalModel,
   sidebar: isBoolean,
-  folded: (value) => Array.isArray(value) && value.every(oneOf(SIDE_PANELS))
+  folded: (value) => Array.isArray(value) && value.every(oneOf(SIDE_PANELS)),
+  tourSeen: isBoolean
 }
 
 const KEY = 'voice-calendar-device'
@@ -218,5 +222,6 @@ export function resetLook(): void {
 }
 
 export function resetDeviceSettings(): void {
-  saveDeviceSettings(DEFAULT_DEVICE_SETTINGS)
+  // Whoever can reset them is past the tour.
+  saveDeviceSettings({ ...DEFAULT_DEVICE_SETTINGS, tourSeen: true })
 }

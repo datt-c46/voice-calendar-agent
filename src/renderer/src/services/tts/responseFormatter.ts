@@ -64,7 +64,7 @@ export function formatAgentResponse(input: AgentResponseInput | string): Formatt
   // Clean consecutive periods or colons followed by periods
   ttsText = ttsText.replace(/:\s*\./g, '.')
   ttsText = ttsText.replace(/\.{2,}/g, '.')
-  ttsText = ttsText.replace(/\s+/g, ' ').trim()
+  ttsText = text().voice.spelled(ttsText.replace(/\s+/g, ' ').trim())
 
   // Ensure ttsText ends with a period
   if (ttsText.length > 0 && !/[.?!。？！]$/.test(ttsText)) {

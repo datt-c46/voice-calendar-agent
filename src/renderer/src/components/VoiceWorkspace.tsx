@@ -18,6 +18,8 @@ export interface VoiceControls {
   listening: boolean
   /** How loud somebody is talking right now (0 to 1). */
   talkLevel: number
+  /** Why the microphone or the last command failed. */
+  error: string | null
   start: () => void
   stop: () => void
   /** What to say to wake the assistant, in the chosen language. */
@@ -102,6 +104,7 @@ export function VoiceWorkspace({
         state: vadState,
         listening: LISTENING_STATES.has(vadState),
         talkLevel: talkLevel(voice),
+        error: voice.error,
         start: () => void start(),
         stop,
         wakePhrase: wake.phrase,

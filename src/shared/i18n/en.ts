@@ -425,7 +425,8 @@ export const en: Messages = {
     serverVoice: "Server's default voice",
     noVoice: 'No voice was found on this system.',
     otherVoice: (voice) => `This system has no English voice. Using the default voice: ${voice}.`,
-    to: 'to'
+    to: 'to',
+    spelled: (text) => text
   },
   conversations: {
     title: 'Conversations',
@@ -450,6 +451,76 @@ export const en: Messages = {
     removeText: 'Its messages cannot be recovered. Your calendar is not affected.',
     removeConfirm: 'Delete',
     cancel: 'Cancel'
+  },
+  tour: {
+    label: 'Guided tour',
+    start: 'Start',
+    later: 'Not now',
+    next: 'Next',
+    finish: 'Finish',
+    skipStep: 'Skip this step',
+    close: 'Leave the tour',
+    mute: 'Mute the guide',
+    unmute: 'Let the guide speak',
+    fill: 'Use an example',
+    steps: {
+      signIn: {
+        title: 'Sign in first',
+        text: 'Click the button that is lit to sign in. The tour goes on after that.',
+        waiting: 'Sign in in the browser that has just opened, then come back here.'
+      },
+      welcome: {
+        title: 'Welcome!',
+        text: 'This is your calendar assistant. Say or type what you need, and it adds, changes and looks up events for you. Just follow the light on the screen, it takes about a minute.'
+      },
+      sample: {
+        title: 'Ask in one sentence',
+        text: 'Ask the assistant in your own words. Click the example that is lit to try it.'
+      },
+      write: {
+        title: 'Ask in one sentence',
+        text: 'Type what you need in this field, or use an example, then click Send.'
+      },
+      send: {
+        title: 'Send it',
+        text: 'Your sentence is in the input field. Now click Send.',
+        waiting: 'The assistant is answering…'
+      },
+      answer: {
+        title: 'The answer is here',
+        text: 'The assistant answers in the chat. Whether answers are also read aloud is up to you: see Settings, under Sound.'
+      },
+      mic: {
+        title: 'Talk instead of typing',
+        text: 'Now try it with your voice. Click the microphone that is lit.',
+        opening: 'Opening the microphone…',
+        say: 'The assistant is listening. Say:',
+        working: 'The assistant is working on what you said…',
+        failed: (reason) => `${reason} Click the microphone to try again, or skip this step.`
+      },
+      micOff: {
+        title: 'Microphone off',
+        text: 'The assistant heard you and has answered in the chat. When you are done, click the four dots to turn the microphone off.'
+      },
+      wake: {
+        title: 'Call it without a click',
+        text: (phrase) =>
+          `Tick this box, and the assistant starts to listen as soon as you say “${phrase}”.`,
+        on: (phrase) => `It is on. While the app is open, say “${phrase}” and then what you need.`
+      },
+      agenda: {
+        title: 'Your calendar',
+        text: 'Upcoming and recent events are here. Click one to see or change it.'
+      },
+      conversations: {
+        title: 'Your conversations',
+        text: 'Earlier conversations are kept here. You can open one again and go on with it.'
+      },
+      settings: {
+        title: 'Settings',
+        text: 'Colours, backgrounds, voice and microphone can be changed in Settings. To see this tour again, open the tab General. Enjoy!'
+      }
+    }
   },
   settings: {
     loading: 'Loading settings…',
@@ -482,7 +553,11 @@ export const en: Messages = {
         'The assistant listens, answers and speaks in this language only. The app changes with it.',
       window: 'Window',
       alwaysOnTop: 'Always on top',
-      alwaysOnTopHint: 'Other windows do not cover the assistant.'
+      alwaysOnTopHint: 'Other windows do not cover the assistant.',
+      help: 'Help',
+      tour: 'Guided tour',
+      tourHint: 'Go through the first steps again, as when the app was opened for the first time.',
+      tourRun: 'Start the tour'
     },
     appearance: {
       sample: {

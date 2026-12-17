@@ -104,7 +104,7 @@ describe('settings of this machine', () => {
     stored.set('voice-calendar-wake-phrase', 'on')
     saveDeviceSettings({ speak: 'never', microphoneId: 'usb' })
     resetDeviceSettings()
-    assert.deepEqual(deviceSettings(), DEFAULT_DEVICE_SETTINGS)
+    assert.deepEqual(deviceSettings(), { ...DEFAULT_DEVICE_SETTINGS, tourSeen: true })
   })
 
   it('work where nothing can be stored', () => {

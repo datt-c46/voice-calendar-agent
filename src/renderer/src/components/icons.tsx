@@ -55,6 +55,20 @@ export const RepeatIcon = (props: IconProps): React.JSX.Element => (
   </Icon>
 )
 
+/** A loudspeaker that can be heard, and one that cannot. */
+export const SpeakerIcon = (props: IconProps): React.JSX.Element => (
+  <Icon {...props}>
+    <path d="M2.5 6.2v3.600h2.300L8 12.500v-9L4.8 6.200Z" />
+    <path d="M10.3 6a2.9 2.9 0 0 1 0 4M12 4.200a5.4 5.4 0 0 1 0 7.6" />
+  </Icon>
+)
+export const MutedIcon = (props: IconProps): React.JSX.Element => (
+  <Icon {...props}>
+    <path d="M2.5 6.2v3.600h2.300L8 12.500v-9L4.8 6.200Z" />
+    <path d="m10.5 6.2 3.6 3.600M14.1 6.200l-3.6 3.6" />
+  </Icon>
+)
+
 export const NoteIcon = (props: IconProps): React.JSX.Element => (
   <Icon {...props}>
     <path d="M3 4h10M3 8h10M3 12h6" />

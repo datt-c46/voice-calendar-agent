@@ -444,7 +444,9 @@ export const vi = {
     otherVoice: (voice: string): string =>
       `Hệ thống chưa có giọng tiếng Việt (vi-VN). Đang dùng giọng mặc định: ${voice}.`,
     /** "15:00 đến 16:00" */
-    to: 'đến'
+    to: 'đến',
+    /** For the server's voice, which reads "micro" like the English name Michael. */
+    spelled: (text: string): string => text.replace(/\bmicro\b/gi, 'mi crô')
   },
   conversations: {
     title: 'Cuộc trò chuyện',
@@ -465,6 +467,79 @@ export const vi = {
     removeText: 'Bạn sẽ không thể khôi phục các tin nhắn. Lịch của bạn không bị ảnh hưởng.',
     removeConfirm: 'Xóa',
     cancel: 'Hủy'
+  },
+  /** The tour for new users. The texts of the steps are also read aloud. */
+  tour: {
+    label: 'Hướng dẫn sử dụng',
+    start: 'Bắt đầu',
+    later: 'Để sau',
+    next: 'Tiếp tục',
+    finish: 'Hoàn tất',
+    skipStep: 'Bỏ qua bước này',
+    close: 'Thoát hướng dẫn',
+    mute: 'Tắt giọng hướng dẫn',
+    unmute: 'Bật giọng hướng dẫn',
+    fill: 'Điền câu mẫu',
+    steps: {
+      signIn: {
+        title: 'Đăng nhập trước đã',
+        text: 'Hãy bấm vào nút đang sáng để đăng nhập. Sau đó phần hướng dẫn sẽ tiếp tục.',
+        waiting: 'Hãy đăng nhập trong trình duyệt vừa mở, rồi quay lại đây.'
+      },
+      welcome: {
+        title: 'Chào mừng bạn!',
+        text: 'Đây là trợ lý lịch của bạn. Bạn nói hoặc gõ, trợ lý sẽ đặt lịch, sửa lịch và xem lịch giúp bạn. Hãy làm theo chỗ đang sáng trên màn hình, chỉ mất khoảng một phút.'
+      },
+      sample: {
+        title: 'Nhờ bằng một câu',
+        text: 'Bạn cứ nhờ trợ lý bằng một câu bình thường. Hãy bấm thử vào câu mẫu đang sáng.'
+      },
+      write: {
+        title: 'Nhờ bằng một câu',
+        text: 'Hãy gõ điều bạn cần vào ô này, hoặc dùng câu mẫu, rồi bấm Gửi.'
+      },
+      send: {
+        title: 'Gửi cho trợ lý',
+        text: 'Câu của bạn đã có sẵn. Giờ hãy bấm nút Gửi.',
+        waiting: 'Trợ lý đang trả lời…'
+      },
+      answer: {
+        title: 'Câu trả lời ở đây',
+        text: 'Trợ lý trả lời trong khung chat. Bạn có thể bật hoặc tắt giọng đọc câu trả lời trong Cài đặt, mục Âm thanh.'
+      },
+      mic: {
+        title: 'Nói thay vì gõ',
+        text: 'Giờ hãy thử bằng giọng nói. Hãy bấm vào micro đang sáng.',
+        opening: 'Đang mở micro…',
+        say: 'Trợ lý đang nghe. Hãy nói:',
+        working: 'Trợ lý đang xử lý câu bạn vừa nói…',
+        failed: (reason: string): string =>
+          `${reason} Bạn có thể bấm micro để thử lại, hoặc bỏ qua bước này.`
+      },
+      micOff: {
+        title: 'Tắt micro',
+        text: 'Trợ lý đã nghe được và trả lời trong khung chat. Nói xong, hãy bấm vào bốn dấu chấm để tắt micro.'
+      },
+      wake: {
+        title: 'Gọi mà không cần bấm',
+        text: (phrase: string): string =>
+          `Đánh dấu vào ô này thì bạn chỉ cần gọi “${phrase}” là trợ lý bắt đầu nghe.`,
+        on: (phrase: string): string =>
+          `Đã bật. Khi app đang mở, bạn cứ gọi “${phrase}” rồi nói điều mình cần.`
+      },
+      agenda: {
+        title: 'Lịch của bạn',
+        text: 'Các lịch sắp tới và vừa qua nằm ở đây. Bấm vào một lịch để xem hoặc sửa.'
+      },
+      conversations: {
+        title: 'Các cuộc trò chuyện',
+        text: 'Những cuộc trò chuyện trước được giữ ở đây. Bạn có thể mở lại và nói tiếp.'
+      },
+      settings: {
+        title: 'Cài đặt',
+        text: 'Màu sắc, hình nền, giọng đọc và micro đều đổi được trong Cài đặt. Muốn xem lại hướng dẫn này, hãy vào mục Chung. Chúc bạn dùng vui!'
+      }
+    }
   },
   settings: {
     loading: 'Đang tải cài đặt…',
@@ -495,7 +570,11 @@ export const vi = {
       languageHint: 'Trợ lý chỉ nghe, trả lời và đọc bằng ngôn ngữ này. Giao diện cũng đổi theo.',
       window: 'Cửa sổ',
       alwaysOnTop: 'Luôn nằm trên các cửa sổ khác',
-      alwaysOnTopHint: 'Cửa sổ trợ lý không bị ứng dụng khác che.'
+      alwaysOnTopHint: 'Cửa sổ trợ lý không bị ứng dụng khác che.',
+      help: 'Trợ giúp',
+      tour: 'Hướng dẫn sử dụng',
+      tourHint: 'Xem lại phần chỉ dẫn từng bước, như lần đầu mở app.',
+      tourRun: 'Xem hướng dẫn'
     },
     appearance: {
       sample: {
