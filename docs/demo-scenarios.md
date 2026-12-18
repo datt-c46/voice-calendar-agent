@@ -24,7 +24,7 @@ Nếu ít thời gian, nên chọn **1, 2, 4, 5 và 8**: đủ đặt, hỏi l�
 1. Chạy `voice-backend` và phần nhận dạng giọng nói (`npm run stt`), rồi mở app. Cách làm: [README](../README.md#kết-nối-voice-backend).
 2. Đăng nhập bằng một tài khoản có lịch **ngày mai** và **ngày mốt** còn trống. Nếu ngày đó đã có lịch khác, trợ lý vẫn làm đúng nhưng danh sách dài hơn và số thứ tự ("số 2") sẽ khác. Chỉ muốn thử thì dùng nút **Đăng nhập thử** (hiện khi `.env` của app có `VOICE_BACKEND_DEV_EMAIL`), lịch khi đó nằm trên máy chủ chứ không phải Google Calendar.
 3. Trong **Cài đặt**: ngôn ngữ để **Tiếng Việt** (tab **Chung**), tab **Micro** thử micro một lần.
-4. Không cần AI: các câu dưới đây trợ lý tự hiểu, không hỏi mô hình nào, nên trả lời ngay. Trong tab **AI**, nên để **Local** hoặc không dùng API key. Đang dùng mô hình trực tuyến thì câu trả lời có thể khác chữ so với bài này.
+4. Không cần AI: các câu dưới đây trợ lý tự hiểu theo mẫu câu có sẵn, không hỏi mô hình nào, nên trả lời ngay. Trong tab **AI**, để **Cloud** và không lưu API key nào. Đang dùng AI (Cloud có key, hoặc Local có model) thì mọi câu lệnh mới đều do model đọc, nên câu trả lời có thể khác chữ so với bài này và chậm hơn (Local chỉ có CPU: khoảng 10 đến 20 giây mỗi câu).
 
 **Nói hay gõ đều được.** Muốn nói thì gọi "Chào trợ lý" (hoặc bấm nút micro ở đầu ô nhập), chờ tiếng báo rồi nói. Hai điểm khác khi nói:
 

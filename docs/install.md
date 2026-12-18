@@ -83,6 +83,16 @@ docker stop vca-backend vca-db        # dừng (chạy lại khối lệnh để
 
 Xóa hẳn máy chủ và dữ liệu: `docker rm -f vca-backend vca-db && docker volume rm vca-pgdata`.
 
-## Model ngôn ngữ trên máy
+## Cập nhật bản mới
 
-Trong app: **Cài đặt → AI → Local**, bấm **Tải về** một model. Máy chưa có Ollama thì app tự tải Ollama (khoảng 1,8 GB, chỉ lần đầu) rồi tải model; lần đầu cần gần 10 GB ổ đĩa trống.
+1. **Máy chủ trước**: chạy lại khối lệnh ở bước 1. Lệnh tự tải máy chủ mới; dữ liệu giữ nguyên, máy chủ tự cập nhật cơ sở dữ liệu khi khởi động.
+2. **Rồi tới app**: cài bản mới đè lên bản cũ như ở bước 2.
+
+## AI cho trợ lý
+
+Lần đầu mở app, phần hướng dẫn giúp chọn AI; xem lại ở **Cài đặt → AI**.
+
+- **Cloud**: làm theo hình từng bước để lấy API key Gemini miễn phí rồi dán vào app (hoặc dùng key của OpenAI, Anthropic, OpenRouter, DeepSeek).
+- **Local**: app xem máy có bao nhiêu RAM, card đồ họa và ổ đĩa trống, ghi model nào hợp với máy và gợi ý 1 model; bấm **Tải về**. Máy chưa có Ollama thì app tự tải Ollama (khoảng 1,8 GB, chỉ lần đầu) rồi tải model; lần đầu cần gần 10 GB ổ đĩa trống. Máy không có card đồ họa rời thì mỗi câu lệnh có thể mất 10 đến 20 giây.
+
+Giọng đọc mặc định là Piper. Có key Gemini thì chọn được giọng Gemini ở **Cài đặt → Âm thanh → Bộ đọc**.
