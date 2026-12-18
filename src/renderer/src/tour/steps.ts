@@ -35,9 +35,11 @@ export interface TourFacts {
   choosing: boolean
   /**
    * The latest answer is no success: an error, a sentence not understood, nothing done (no such event), or a notice of
-   * the app that the command could not be sent.
+   * the app that the command could not be sent; small talk too, for nothing was done.
    */
   failed: boolean
+  /** The latest answer asks for one more thing in words (which place?), with nothing to click to answer it. */
+  asking: boolean
 }
 
 /** The steps of the tour for new users; those of the guides of Help are `<guide>.<step>` (guides.ts). */

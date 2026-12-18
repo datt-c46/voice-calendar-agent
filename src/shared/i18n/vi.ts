@@ -579,7 +579,8 @@ export const vi = {
       choose: 'Trợ lý hỏi bạn chọn 1 mục. Bấm vào mục đúng trong câu trả lời.',
       confirmTitle: 'Xác nhận',
       confirm: 'Trợ lý đọc lại và chờ bạn đồng ý rồi mới ghi. Bấm Xác nhận, hoặc nói “có”.',
-      failed: 'Lần này trợ lý chưa làm được. Bạn thử lại, hoặc bấm “Bỏ qua bước này”.'
+      failed: 'Lần này trợ lý chưa làm được. Bạn thử lại, hoặc bấm “Bỏ qua bước này”.',
+      more: 'Trợ lý cần thêm 1 thông tin. Hãy trả lời câu hỏi của trợ lý.'
     },
     guides: {
       tour: {

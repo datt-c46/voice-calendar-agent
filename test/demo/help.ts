@@ -63,7 +63,8 @@ const FACTS: TourFacts = {
   editorOpen: false,
   awaitingReply: true,
   choosing: false,
-  failed: false
+  failed: false,
+  asking: false
 }
 
 async function main(): Promise<void> {

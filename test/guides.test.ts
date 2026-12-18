@@ -32,7 +32,8 @@ const NOW: TourFacts = {
   editorOpen: false,
   awaitingReply: false,
   choosing: false,
-  failed: false
+  failed: false,
+  asking: false
 }
 const everywhere = { finished: new Set<string>(), isShown: (): boolean => true }
 const ids = Object.keys(GUIDES) as GuideId[]
@@ -114,6 +115,10 @@ describe('the guides of Help', () => {
         const again = step.guidance(t, failed, before)
         assert.deepEqual([again.text, again.aloud], [t.help.practice.failed, true], step.id)
         assert.ok(again.example?.trim())
+        // Something is missing: the assistant asks for it, and the user answers.
+        const more = { ...before, answers: 3, sent: 1, asking: true }
+        assert.equal(step.done?.(more, before), false, step.id)
+        assert.equal(step.guidance(t, more, before).text, t.help.practice.more)
         // The notice of signing in is no failure of the sentence.
         assert.equal(step.guidance(t, { ...before, answers: 3, failed: true }, before).text, text)
         // The user may be talking: the guide only shows its text.

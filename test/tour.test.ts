@@ -41,7 +41,8 @@ const START: TourFacts = {
   editorOpen: false,
   awaitingReply: false,
   choosing: false,
-  failed: false
+  failed: false,
+  asking: false
 }
 const CLOUD: AnsweringModel = { kind: 'cloud', name: 'gemini-2.5-flash', provider: 'gemini' }
 const LOCAL: AnsweringModel = { kind: 'local', name: 'Qwen3.5 4B', state: 'ready' }

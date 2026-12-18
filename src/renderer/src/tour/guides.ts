@@ -43,12 +43,17 @@ function say(id: string, texts: (t: Messages) => Sentence): Step {
     practice: 'say',
     target: [INPUT_BAR],
     fill: true,
-    done: (now, atStart) => sentAndAnswered(now, atStart) && !now.failed,
+    done: (now, atStart) => sentAndAnswered(now, atStart) && !now.failed && !now.asking,
     guidance: (t, now, atStart) => {
       const { title, text, example } = texts(t)
       if (now.processing) return { title, ...silent(t.help.practice.waiting) }
       if (hasDraft(now)) return { title, ...silent(t.help.practice.send) }
-      const said = failedHere(now, atStart) ? t.help.practice.failed : text
+      const asked = sentAndAnswered(now, atStart) && now.asking
+      const said = failedHere(now, atStart)
+        ? t.help.practice.failed
+        : asked
+          ? t.help.practice.more
+          : text
       return { title, ...(isMicOff(now) ? aloud(said) : silent(said)), example }
     }
   }
@@ -67,7 +72,8 @@ function answer(id: string, ask: NonNullable<Step['asks']>, texts: (t: Messages)
     usable: true,
     // Nothing asked (asking before a change is switched off, or the sentence was typed): nothing to answer.
     when: (now) => now.awaitingReply,
-    done: (now, atStart) => answered(now, atStart) && !now.awaitingReply && !now.failed,
+    done: (now, atStart) =>
+      answered(now, atStart) && !now.awaitingReply && !now.failed && !now.asking,
     guidance: (t, now, atStart) => {
       const { title, text } = texts(t)
       const said = (what: string): Guidance => ({
@@ -77,6 +83,7 @@ function answer(id: string, ask: NonNullable<Step['asks']>, texts: (t: Messages)
       if (now.processing) return { title, ...silent(t.help.practice.waiting) }
       // An answer by a button sends no message: what came after it is the answer to it.
       if (answered(now, atStart) && now.failed) return said(t.help.practice.failed)
+      if (answered(now, atStart) && now.asking) return said(t.help.practice.more)
       // Which event is meant, asked before what was to be done.
       if (ask !== 'choose' && now.choosing) return said(t.help.practice.choose)
       // The choice is made; now it asks whether to do it.

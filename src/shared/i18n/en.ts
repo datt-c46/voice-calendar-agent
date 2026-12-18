@@ -552,7 +552,8 @@ export const en: Messages = {
       confirmTitle: 'Confirm',
       confirm:
         'The assistant reads it back and waits for your OK before it saves it. Click Confirm, or say “yes”.',
-      failed: 'That did not work this time. Try again, or click “Skip this step”.'
+      failed: 'That did not work this time. Try again, or click “Skip this step”.',
+      more: 'The assistant needs one more detail. Answer its question.'
     },
     guides: {
       tour: {

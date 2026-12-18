@@ -46,6 +46,9 @@ interface TourProps {
 }
 
 /** What Tab can reach in it: not what is hidden, as the events of the calendar's column while it is folded. */
+/** Not done yet, for something is missing: the answer ends with its question. */
+const asksInWords = (text: string): boolean => /[?？]\s*$/.test(text.trim())
+
 const controlsIn = (element: Element | null): HTMLElement[] =>
   element
     ? [element, ...element.querySelectorAll(CONTROLS)].filter(
@@ -103,7 +106,9 @@ export function Tour({
       lastAnswer !== undefined &&
       (lastAnswer.kind === undefined ||
         lastAnswer.kind === 'problem' ||
-        lastAnswer.kind === 'attention')
+        lastAnswer.intent === 'CHAT' ||
+        (lastAnswer.kind === 'attention' && !asksInWords(lastAnswer.text))),
+    asking: lastAnswer?.kind === 'attention' && asksInWords(lastAnswer.text)
   }
   const paused = settingsOpen || conversationsOpen || editorOpen
   const steps = guide.steps
