@@ -24,7 +24,18 @@ import { SOUND_PRINTS, soundPrint } from '../helpers/soundPrint'
 import { startE2EBackend, type E2EBackend } from './backendHarness'
 import { launchApp, type ElectronApp } from './electronApp'
 import { REFUSED_GEMINI_KEY } from './fakeGemini'
-import { button, choose, click, element, field, fill, hasText, pressKey, settled } from './page'
+import {
+  button,
+  choose,
+  click,
+  element,
+  field,
+  fill,
+  hasText,
+  pressKey,
+  settled,
+  viewport
+} from './page'
 
 const APP_DIR = resolve(__dirname, '../..')
 const wakeModel = existsSync(join(APP_DIR, 'resources/stt-vi/encoder.int8.onnx'))
@@ -535,6 +546,125 @@ describe('settings (GUI)', { skip: hasDisplay ? false : 'no display', timeout: 3
     assert.equal(await registered(), false)
   })
 
+  it('AI: without a model, a guide shows how to get a free Gemini key and leads to its field', async () => {
+    const g = t.ai.guide.cloud
+    const guide = element('.settings-panels .model-guide')
+    const choice = (kind: 'cloud' | 'local'): string =>
+      element(`.settings-panels .model-guide input[value=${kind}]`)
+    const provider = field(t.ai.provider)
+    const key = field(t.ai.key(PROVIDERS.gemini.name))
+    const lit = element('.key-form.is-lit')
+    await inMain(`(() => {
+        globalThis.opened = []
+        electron.shell.openExternal = async (url) => { globalThis.opened.push(url) }
+      })()`)
+    await open('ai')
+    await app.waitFor(
+      `${guide}?.getClientRects().length && ${choice('cloud')}.checked`,
+      'the guide, on Cloud'
+    )
+    assert.equal(await app.evaluate(`${guide}.previousElementSibling.tagName`), 'H3', 'on top')
+
+    // Four steps, each with a picture that a screen reader can tell, pointing at what to click.
+    const steps = await app.evaluate<{ picture: string | null; callout: boolean }[]>(
+      `[...document.querySelectorAll('.settings-panels .model-guide-steps > li')].map((step) => {
+        const picture = step.querySelector('svg[role=img]')
+        return {
+          picture: picture?.getAttribute('aria-label') ?? null,
+          callout: !!picture?.textContent.includes(${JSON.stringify(g.callout)})
+        }
+      })`
+    )
+    assert.deepEqual(
+      steps,
+      (['open', 'signIn', 'create', 'copy'] as const).map((step) => ({
+        picture: g.pictures[step],
+        callout: true
+      }))
+    )
+
+    // The first step opens the page of the keys in the browser.
+    await click(
+      app,
+      `[...document.querySelectorAll('.settings-panels .model-guide a')].find(a => a.innerText.trim() === ${JSON.stringify(g.open)})`,
+      g.open
+    )
+    let url: string | undefined
+    for (const deadline = Date.now() + 10_000; !url; [url] = await inMain<string[]>('opened'))
+      assert.ok(Date.now() < deadline, 'the browser opens')
+    assert.equal(url, PROVIDERS.gemini.keyPage)
+
+    // The arrow keys go from one choice to the other.
+    await app.evaluate(`${choice('cloud')}.focus()`)
+    await pressKey(app, 'ArrowDown')
+    await app.waitFor(
+      `${choice('local')}.checked && !${button(g.paste, '.settings-panels')}`,
+      'Local'
+    )
+    await pressKey(app, 'ArrowUp')
+    await app.waitFor(
+      `${choice('cloud')}.checked && ${button(g.paste, '.settings-panels')}`,
+      'Cloud again'
+    )
+
+    // The last button leads to the field of the Gemini key, from any provider: in view, lit up, the keyboard in it.
+    await choose(app, provider, 'openai')
+    await app.waitFor(field(t.ai.key(PROVIDERS.openai.name)), 'the field of OpenAI')
+    await press(g.paste)
+    await app.waitFor(
+      `${provider}.value === 'gemini' && ${lit} && document.activeElement === ${key} &&
+        ${hasText(g.pasteHint(t.ai.saveKey))}`,
+      'the field of the Gemini key'
+    )
+    assert.ok(
+      await app.evaluate(
+        `${key}.getAttribute('aria-describedby').split(' ').includes(${element('.key-form-callout')}.id)`
+      ),
+      'a screen reader reads what to do there with the field'
+    )
+    await app.waitFor(
+      `(() => {
+        const form = ${element('.key-form')}.getBoundingClientRect()
+        const panels = ${element('.settings-panels')}.getBoundingClientRect()
+        return form.top >= panels.top - 1 && form.bottom <= panels.bottom + 1
+      })()`,
+      'the field in view'
+    )
+    await pressKey(app, 'Tab', { shift: true })
+    await app.waitFor(
+      `!${lit} && !${element('.key-form-callout')} && !${element('.key-form')}.contains(document.activeElement)`,
+      'lit only until the keyboard leaves it'
+    )
+
+    // In the narrowest window every step stays in the card, its picture under its words.
+    await viewport(app, 360, 720)
+    try {
+      await settled(app)
+      assert.deepEqual(
+        await app.evaluate(`(() => {
+          const card = ${guide}.getBoundingClientRect()
+          const panels = ${element('.settings-panels')}
+          return [...${guide}.querySelectorAll('*:not(svg *)')]
+            .filter((el) => {
+              const box = el.getBoundingClientRect()
+              return box.width && (box.left < card.left - 1 || box.right > card.right + 1)
+            })
+            .map((el) => el.outerHTML.slice(0, 90))
+            .concat(panels.scrollWidth > panels.clientWidth ? ['the tab scrolls sideways'] : [])
+        })()`),
+        []
+      )
+      assert.ok(
+        await app.evaluate(`[...${guide}.querySelectorAll('.model-guide-step')].every((step) =>
+          step.querySelector('.guide-picture').getBoundingClientRect().top >=
+            step.querySelector('.model-guide-step-text').getBoundingClientRect().bottom - 1)`),
+        'every picture under its words'
+      )
+    } finally {
+      await app.cdp('Emulation.clearDeviceMetricsOverride')
+    }
+  })
+
   it('AI: the key is checked, used, tested and removed', async () => {
     await open('ai')
     const keyFor = (provider: LlmProvider): string => field(t.ai.key(PROVIDERS[provider].name))
@@ -550,6 +680,7 @@ describe('settings (GUI)', { skip: hasDisplay ? false : 'no display', timeout: 3
     await press(t.ai.saveKey)
     await app.waitFor(`${hasText(t.ai.keySaved)} && ${hasText(t.ai.savedKey('9876'))}`, 'saved')
     assert.equal(await app.evaluate(`${key}.value`), '')
+    await app.waitFor(`!${element('.settings-panels .model-guide')}`, 'with a model, no guide')
     const [gemini] = (await server<LlmKeysStatus>('/me/llm-keys')).keys
     assert.ok(await app.evaluate(hasText(t.ai.active(gemini.model))))
     await choose(app, field(t.ai.model), gemini.models[1])
@@ -591,6 +722,10 @@ describe('settings (GUI)', { skip: hasDisplay ? false : 'no display', timeout: 3
     await confirm(t.ai.removeKey)
     await app.waitFor(`${hasText(t.ai.inactive)} && ${hasText(t.ai.keyRemoved)}`, 'AI off')
     await app.waitFor(keyFocused, 'ready for another key')
+    await app.waitFor(
+      `${element('.settings-panels .model-guide')}?.getClientRects().length`,
+      'without one, the guide is back'
+    )
     const left = await server<LlmKeysStatus>('/me/llm-keys')
     assert.equal(left.active, null)
     assert.ok(left.keys.every((one) => !one.configured))
@@ -629,10 +764,19 @@ describe('settings (GUI)', { skip: hasDisplay ? false : 'no display', timeout: 3
     await app.waitFor(button(vi.chat.copied), 'copied')
     assert.equal(await inMain('electron.clipboard.readText()'), code)
 
-    // The same conversation, opened again later on.
-    await click(app, button(vi.conversations.start, '.sidebar'), 'a new conversation')
-    await app.waitFor(`!${element('.chat-message')}`, 'an empty chat')
-    await click(app, element('.sidebar .conversation-open'), 'the conversation')
+    // The same conversation, opened again later on, from the panel of the conversations.
+    const conversations = async (): Promise<void> => {
+      await click(app, button(vi.header.conversations, '.app-header'), 'the conversations')
+      await app.waitFor(element('dialog[open].conversation-panel .conversation-new'), 'the list')
+    }
+    await conversations()
+    await click(app, button(vi.conversations.start, '.conversation-panel'), 'a new conversation')
+    await app.waitFor(
+      `!${element('dialog[open]')} && !${element('.chat-message')}`,
+      'an empty chat'
+    )
+    await conversations()
+    await click(app, element('.conversation-panel .conversation-open'), 'the conversation')
     await app.waitFor(
       `[...document.querySelectorAll('.chat-log .code-block pre')].at(-1)?.innerText === ${JSON.stringify(code)}`,
       'code'
@@ -647,23 +791,43 @@ describe('settings (GUI)', { skip: hasDisplay ? false : 'no display', timeout: 3
     backend.gemini.textAnswer = ''
   })
 
-  it('AI: with a Gemini key its voice reads the answers, as fast as chosen, or else one of the server', async () => {
+  it('speech: Piper reads until Gemini is chosen, which needs a key; the app tells when Piper stood in', async () => {
     const { gemini } = backend
+    const { engine, voice, fallback } = t.speech
     const sentences = ['Ngày xưa có một chú mèo.', 'Chú mèo rất thích ngủ.']
     const piper = process.env['PIPER_BINARY_PATH']
     await backend.restart({
       TTS_PROVIDER: 'gemini',
       ...(piper && { TTS_FALLBACK_PROVIDER: 'piper', PIPER_BINARY_PATH: piper })
     })
-    await open('ai')
+    /** The radio button of an engine, by its name: a few words under it say what it is. */
+    const engineChoice = (name: string): string =>
+      `[...document.querySelectorAll('dialog .settings-choices label')].find(l =>
+        l.querySelector('span')?.innerText.trim() === ${JSON.stringify(name)} && l.getClientRects().length)?.control`
+    const piperChoice = engineChoice(engine.names.piper)
+    const geminiChoice = engineChoice(engine.names.gemini)
+
+    await open('speech')
+    await app.waitFor(
+      `${piperChoice}?.checked && ${geminiChoice}?.disabled && ${hasText(engine.noKey)}`,
+      'Gemini waits for a key'
+    )
+    const hint = await app.evaluate<string>(
+      `document.getElementById(${geminiChoice}.closest('[role=radiogroup]').getAttribute('aria-describedby'))?.innerText ?? ''`
+    )
+    assert.ok(hint.includes(engine.noKey), 'a screen reader says why, too')
+    await press(engine.addKey)
+    await app.waitFor(
+      `document.activeElement?.matches('.settings-tab[aria-selected=true]') && document.activeElement.innerText.trim() === ${JSON.stringify(t.tabs.ai)}`,
+      'the AI tab, with the keyboard on it'
+    )
     await fill(app, field(t.ai.key('Gemini')), 'e2e-good-key-000009876')
     await press(t.ai.saveKey)
     await app.waitFor(hasText(t.ai.keySaved), 'saved')
     await open('speech')
-    const { voice } = t.speech
-    await app.waitFor(`${field(voice)}?.querySelector('[value^="gemini-"]')`, 'its voices')
-    assert.ok(await app.evaluate(hasText('1,50×')), 'the speed chosen before')
-    await close()
+    await app.waitFor(`${geminiChoice}?.disabled === false`, 'Gemini can be chosen')
+    assert.equal(await app.evaluate(`${piperChoice}.checked`), true, 'a key alone changes no voice')
+    await saved({ ttsVoiceId: null })
 
     const speech = sentences.join(' ')
     gemini.textAnswer = JSON.stringify({
@@ -689,19 +853,50 @@ describe('settings (GUI)', { skip: hasDisplay ? false : 'no display', timeout: 3
       assert.ok(took >= least * 1000, `heard for ${took} ms, of ${least} s`)
       return heard.map(({ seconds, speed }) => [seconds, speed])
     }
-    gemini.spoken.length = 0
-    assert.deepEqual(await hear(), [
+    /** Gemini's two seconds for each sentence, sped up by the app as chosen. */
+    const geminiRead: [seconds: number, speed?: number][] = [
       [2, 1.5],
       [2, 1.5]
-    ])
-    assert.deepEqual(gemini.spoken, sentences)
-    if (piper) {
-      gemini.speechStatus = 429
-      const heard = await hear()
+    ]
+    /** One of the server's own voices, which the server speeds up itself. */
+    const piperRead = (heard: [seconds: number, speed?: number][]): void => {
       assert.equal(heard.length, 2)
       for (const [seconds, speed] of heard)
         assert.ok(seconds > 0.5 && speed === undefined, 'which it speeds up itself')
+    }
+    if (piper) {
+      await close()
+      gemini.spoken.length = 0
+      piperRead(await hear())
+      assert.deepEqual(gemini.spoken, [], 'nothing went to Google')
+      await open('speech')
+    }
+
+    await click(app, geminiChoice, engine.names.gemini)
+    await app.waitFor(`${field(voice)}?.value.startsWith('gemini-')`, 'a voice of Gemini')
+    await saved({ ttsVoiceId: await app.evaluate<string>(`${field(voice)}.value`) })
+    assert.ok(
+      await app.evaluate(`[...${field(voice)}.options].every(o => o.value.startsWith('gemini-'))`),
+      'only the voices of Gemini'
+    )
+    assert.ok(await app.evaluate(hasText(engine.toGoogle)), 'what is read goes to Google')
+    assert.ok(await app.evaluate(hasText('1,50×')), 'the speed chosen before')
+    await close()
+
+    gemini.spoken.length = 0
+    assert.deepEqual(await hear(), geminiRead)
+    assert.deepEqual(gemini.spoken, sentences)
+    if (piper) {
+      const notice = element('.voice-card .transcription-tts-warning')
+      gemini.speechStatus = 429
+      piperRead(await hear())
+      await app.waitFor(
+        `${notice}?.innerText === ${JSON.stringify(fallback.quota)}`,
+        'why Piper read it'
+      )
       gemini.speechStatus = 200
+      assert.deepEqual(await hear(), geminiRead)
+      await app.waitFor(`!${notice} && !${hasText(fallback.quota)}`, 'Gemini reads again')
     }
 
     gemini.textAnswer = ''
@@ -709,6 +904,12 @@ describe('settings (GUI)', { skip: hasDisplay ? false : 'no display', timeout: 3
     await press(t.ai.removeKey)
     await confirm(t.ai.removeKey)
     await app.waitFor(hasText(t.ai.inactive), 'AI off')
+    await saved({ ttsVoiceId: null }) // Gemini cannot read without its key
+    await open('speech')
+    await app.waitFor(
+      `${piperChoice}?.checked && ${geminiChoice}?.disabled && ${field(voice)}?.value === '' && ${hasText(engine.noKey)}`,
+      'Piper reads again'
+    )
     await close()
     await backend.restart({ TTS_PROVIDER: 'mock', TTS_FALLBACK_PROVIDER: 'none' })
   })
@@ -780,14 +981,14 @@ describe('settings (GUI)', { skip: hasDisplay ? false : 'no display', timeout: 3
       QWEN,
       'local'
     ])
-    // What the model gets wrong, plain commands and courtesies do not depend on it.
+    // The model reads every command, plain ones and courtesies too; what it cannot read, the rules read instead.
     ollama.answer = 'nonsense'
     assert.equal((await ask('Cho tôi xem lịch ngày mai, nhanh nhé')).intent, 'LIST_EVENTS')
     assert.equal(questions(), 2)
     assert.equal((await ask('Ngày mai tôi có lịch gì?')).intent, 'LIST_EVENTS')
     assert.equal((await ask('Cảm ơn')).intent, 'CHAT')
-    assert.equal(questions(), 2)
-    assert.equal(await app.evaluate(`${answeredBy} === null`), true, 'no model was needed')
+    assert.equal(questions(), 4)
+    assert.equal(await app.evaluate(`${answeredBy} === null`), true, 'the rules answered')
 
     await click(app, badge, 'the badge')
     await app.waitFor(
@@ -824,7 +1025,7 @@ describe('settings (GUI)', { skip: hasDisplay ? false : 'no display', timeout: 3
       'the badge without a model'
     )
     assert.equal((await ask(joke)).intent, 'UNKNOWN')
-    assert.equal(questions(), 2)
+    assert.equal(questions(), 4)
 
     // A second one is downloaded while the first one answers, and takes over only when it is told to.
     await open('ai')
@@ -943,7 +1144,7 @@ describe('settings (GUI)', { skip: hasDisplay ? false : 'no display', timeout: 3
     assert.ok(await app.evaluate(`!!${dialogOpen} && ${hasText(t.calendar.googleOff)}`))
   })
 
-  it('main window: a click folds a card of the right column into one line, and unfolds it', async () => {
+  it('main window: a click folds a card of a column into one line, and unfolds it', async () => {
     const cards = {
       voice: { card: '.voice-card', title: vi.voice.title, inside: '.vad-subtext' },
       agenda: { card: '.agenda-panel', title: vi.agenda.title, inside: '.agenda-body' },

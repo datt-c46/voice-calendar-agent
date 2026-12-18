@@ -50,11 +50,6 @@
     transform: translateY(14px) scale(0.97);
   }
 }
-@keyframes drawer {
-  from {
-    transform: translateX(-100%);
-  }
-}
 @keyframes fade {
   from {
     opacity: 0;
@@ -111,6 +106,15 @@
   }
   to {
     transform: translateX(100%);
+  }
+}
+/* The key field the guide to a model leads to (model-guide.css). */
+@keyframes key-call {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 50%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 10px transparent;
   }
 }
 
@@ -205,11 +209,6 @@
   .agenda-panel {
     animation: rise 360ms var(--glide);
   }
-
-  /* The list of conversations. */
-  .sidebar {
-    animation: from-left 260ms var(--glide);
-  }
   &[data-backdrop] {
     .chat-message {
       position: relative;
@@ -218,13 +217,12 @@
     .chat-message.user {
       animation-name: slide-from-right;
     }
-    :is(.chat-empty, .voice-card, .agenda-panel, .sidebar) {
+    :is(.chat-empty, .voice-card, .agenda-panel) {
       animation-name: fade;
     }
   }
-  .sidebar-drawer[open] {
-    animation: drawer 260ms var(--glide);
-  }
+
+  /* The list of conversations. */
   .conversation-confirm {
     animation: rise 200ms var(--glide);
   }
@@ -287,8 +285,7 @@
   .workspace-dialog[open] {
     animation: unfold 260ms var(--glide);
   }
-  .workspace-dialog::backdrop,
-  .sidebar-drawer::backdrop {
+  .workspace-dialog::backdrop {
     animation: fade 220ms ease;
   }
 
@@ -356,5 +353,25 @@
   }
   .engine:has(:checked) :is(.engine-icon .icon, .engine-state) {
     animation: pop 420ms var(--glide);
+  }
+
+  /* The guide to a model: the other choice comes in softly, and the key field it leads to calls a few times. */
+  .model-guide-choices label {
+    transition:
+      background-color 200ms ease,
+      border-color 200ms ease,
+      box-shadow 200ms ease;
+  }
+  .model-guide-choices label:has(:checked) .icon {
+    animation: pop 380ms var(--glide);
+  }
+  .model-guide-panel {
+    animation: fade 220ms ease;
+  }
+  .key-form.is-lit::before {
+    animation: key-call 1.2s ease-out 3;
+  }
+  .key-form-callout {
+    animation: rise 220ms var(--glide);
   }
 }

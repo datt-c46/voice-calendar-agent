@@ -1,0 +1,346 @@
+/*
+ * The guide to a model (ModelGuide.tsx) at the top of the AI tab: Cloud or Local, then the steps to a free Gemini key,
+ * each with its picture (guidePictures.tsx) beside it when the card has room, under it when not. Last, the key field it
+ * leads to (AiTab.tsx). What moves is in motion.css.
+ */
+.model-guide {
+  container-type: inline-size;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: color-mix(in oklab, var(--primary-soft) 45%, var(--surface));
+}
+
+.settings .model-guide h4 {
+  color: var(--text);
+  font-size: 16px;
+}
+
+.model-guide-about {
+  color: var(--text-soft);
+  font-size: 13px;
+}
+
+/* Cloud or Local, in the colours they have everywhere in the app. */
+.model-guide-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.model-guide-choices label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: var(--control-h);
+  padding: 6px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.model-guide-choices .icon {
+  color: var(--text-soft);
+}
+
+.model-guide-choices label:hover {
+  border-color: var(--model);
+}
+
+.model-guide-choices label:has(:checked) {
+  border-color: var(--model);
+  background: var(--model-soft);
+  box-shadow: inset 0 0 0 1px var(--model);
+}
+
+.model-guide-choices label:has(:checked) .icon {
+  color: var(--model);
+}
+
+.model-guide-choices label:has(:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.model-guide-choices input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.model-guide-panel {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* Nothing to say about that choice yet. */
+.model-guide-panel:empty {
+  display: none;
+}
+
+.model-guide h5 {
+  margin: 0;
+  padding-top: 4px;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.model-guide-steps {
+  display: grid;
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: guide-step;
+}
+
+.model-guide-step {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: 10px 12px;
+  align-items: start;
+  counter-increment: guide-step;
+}
+
+/* The number of the step. */
+.model-guide-step::before {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  content: counter(guide-step);
+}
+
+.model-guide-step-text {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  min-width: 0;
+  padding-top: 2px;
+}
+
+.model-guide-step-text p {
+  color: var(--text);
+  text-wrap: pretty;
+}
+
+.settings .model-guide a.btn-primary {
+  color: var(--on-primary);
+}
+
+/* In a narrow window a button takes a second line rather than leave the card. */
+.model-guide .btn {
+  max-width: 100%;
+  white-space: normal;
+}
+
+/* Under its step, as wide as the card, up to a little over the size it is drawn for. */
+.guide-picture {
+  display: block;
+  grid-column: 1 / -1;
+  width: 100%;
+  max-width: 320px;
+  height: auto;
+}
+
+@container (min-width: 520px) {
+  .model-guide-step {
+    grid-template-columns: 26px minmax(0, 1fr) minmax(0, 280px);
+  }
+
+  .guide-picture {
+    grid-column: auto;
+  }
+}
+
+.model-guide-paste {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.model-guide-notes {
+  display: grid;
+  gap: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.model-guide-notes p {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.model-guide-notes ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-inline-start: 18px;
+  color: var(--text-soft);
+}
+
+/* The pictures. Texts take the colour of their `color`, so they are measured, and hidden, as every other text is. */
+.guide-picture text {
+  color: var(--text);
+  fill: currentColor;
+}
+
+.guide-picture .pic-soft {
+  color: var(--text-soft);
+}
+
+.guide-picture .pic-strong {
+  font-weight: 700;
+}
+
+.guide-picture .pic-label,
+.guide-picture .pic-callout {
+  font-weight: 600;
+}
+
+.guide-picture .pic-mono {
+  font-family: var(--mono);
+}
+
+.guide-picture :is(.pic-page, .pic-address, .pic-card, .pic-button) {
+  fill: var(--surface);
+}
+
+.guide-picture :is(.pic-address, .pic-card) {
+  stroke: var(--line);
+}
+
+.guide-picture .pic-button {
+  stroke: var(--line-strong);
+}
+
+.guide-picture .pic-edge {
+  fill: none;
+  stroke: var(--line-strong);
+}
+
+.guide-picture .pic-muted {
+  fill: var(--surface-muted);
+}
+
+.guide-picture .pic-rule {
+  fill: none;
+  stroke: var(--line);
+}
+
+.guide-picture :is(.pic-dot, .pic-bar-strong) {
+  fill: var(--line-strong);
+}
+
+.guide-picture .pic-bar {
+  fill: var(--line);
+}
+
+.guide-picture .pic-avatar {
+  fill: var(--primary-soft);
+  stroke: var(--line-strong);
+}
+
+.guide-picture .pic-primary {
+  fill: var(--primary);
+}
+
+.guide-picture .pic-on-primary {
+  color: var(--on-primary);
+}
+
+.guide-picture .pic-tick {
+  fill: none;
+  stroke: var(--on-primary);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.guide-picture .pic-icon {
+  color: var(--text-soft);
+}
+
+/* What to click: a ring around it, and an arrow from a callout. */
+.guide-picture .pic-ring {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+
+.guide-picture .pic-arrow {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.guide-picture .pic-arrow-head {
+  fill: var(--accent);
+}
+
+.guide-picture .pic-pill {
+  fill: var(--accent-soft);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+
+/* The key field the guide leads to: ringed as in the pictures, and told what to do there, until the keyboard leaves. */
+.key-form {
+  position: relative;
+}
+
+.key-form.is-lit::before {
+  position: absolute;
+  inset: 4px;
+  border: 2px solid var(--accent);
+  border-radius: calc(var(--radius) - 4px);
+  pointer-events: none;
+  content: '';
+}
+
+.key-form-callout {
+  position: relative;
+  margin-bottom: 4px;
+  padding: 5px 12px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Its point, down to the field. */
+.key-form-callout::after {
+  position: absolute;
+  top: 100%;
+  left: 20px;
+  width: 9px;
+  height: 9px;
+  border: solid var(--accent);
+  border-width: 0 1px 1px 0;
+  background: var(--accent-soft);
+  transform: translateY(-4px) rotate(45deg);
+  content: '';
+}
