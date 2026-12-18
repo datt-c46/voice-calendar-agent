@@ -1,18 +1,24 @@
 import { useId } from 'react'
 import type { LocalLlmStatusDTO } from '../../../../shared/ipc'
+import { localModelFits, type LocalModelFit } from '../../../../shared/localModels'
+import { useLocalHardware } from '../../hooks/useLocalHardware'
 import type { LocalLlmControl } from '../../hooks/useLocalLlm'
 import { useText } from '../../hooks/useText'
 import { ActionRow, ConfirmRow } from './actions'
 import { Button, Row, Section } from './controls'
+import { FitLabel, OLLAMA_PAGE } from './LocalGuide'
 
-const RUNTIME_PAGE = 'https://ollama.com/download'
-
-/** The small language models for this computer: download one, use it, try it, delete it. */
+/**
+ * The small language models for this computer: download one, use it, try it, delete it. Each says how well it suits
+ * this computer once that is known.
+ */
 export function LocalLlmSection({ local }: { local: LocalLlmControl }): React.JSX.Element | null {
   const { locale, settings } = useText()
   const t = settings.ai.local
   const { models, chosen } = local
+  const { hardware, loading } = useLocalHardware()
   if (!models) return null
+  const fits = loading ? null : localModelFits(hardware, models)
 
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 })
   const size = (bytes: number): string => `${number.format(bytes / 1e9)} GB`
@@ -23,16 +29,28 @@ export function LocalLlmSection({ local }: { local: LocalLlmControl }): React.JS
     <Section title={t.title} about={t.summary}>
       {models.some(({ state }) => state === 'no-runtime') && (
         <Row id="ollama" label="Ollama" hint={t.noRuntime}>
-          <a className="btn settings-btn" href={RUNTIME_PAGE} target="_blank" rel="noreferrer">
+          <a className="btn settings-btn" href={OLLAMA_PAGE} target="_blank" rel="noreferrer">
             {t.getRuntime}
           </a>
         </Row>
       )}
       {models.map((model) =>
         model.state === 'installed' ? (
-          <InstalledModel key={model.id} status={model} local={local} size={size} />
+          <InstalledModel
+            key={model.id}
+            status={model}
+            local={local}
+            size={size}
+            fit={fits?.[model.id] ?? null}
+          />
         ) : (
-          <NewModel key={model.id} status={model} local={local} size={size} />
+          <NewModel
+            key={model.id}
+            status={model}
+            local={local}
+            size={size}
+            fit={fits?.[model.id] ?? null}
+          />
         )
       )}
       {tried && (
@@ -59,9 +77,11 @@ interface ModelProps {
   status: LocalLlmStatusDTO
   local: LocalLlmControl
   size: (bytes: number) => string
+  /** How well it suits this computer; null while that is being found out. */
+  fit: LocalModelFit | null
 }
 
-function InstalledModel({ status, local, size }: ModelProps): React.JSX.Element {
+function InstalledModel({ status, local, size, fit }: ModelProps): React.JSX.Element {
   const t = useText().settings.ai.local
   const { id, model, bytes, memory = 'empty' } = status
   const inUse = local.inUse && local.chosen?.id === id
@@ -72,11 +92,14 @@ function InstalledModel({ status, local, size }: ModelProps): React.JSX.Element 
       on={inUse}
       note={inUse ? t.on : undefined}
       controls={
-        !inUse && (
-          <Button kind="primary" aria-label={t.useModel(model)} onClick={() => local.use(id)}>
-            {t.use}
-          </Button>
-        )
+        <>
+          {fit && <FitLabel fit={fit} />}
+          {!inUse && (
+            <Button kind="primary" aria-label={t.useModel(model)} onClick={() => local.use(id)}>
+              {t.use}
+            </Button>
+          )}
+        </>
       }
       button={t.removeButton}
       question={t.removeHint(model, size(bytes))}
@@ -88,7 +111,7 @@ function InstalledModel({ status, local, size }: ModelProps): React.JSX.Element 
   )
 }
 
-function NewModel({ status, local, size }: ModelProps): React.JSX.Element {
+function NewModel({ status, local, size, fit }: ModelProps): React.JSX.Element {
   const t = useText().settings.ai.local
   const id = useId()
   const { state, model, bytes, problem, runtimeBytes = 0 } = status
@@ -134,16 +157,21 @@ function NewModel({ status, local, size }: ModelProps): React.JSX.Element {
         )
       }
     >
-      {state !== 'no-runtime' && (
-        <Button
-          kind={loading ? undefined : 'primary'}
-          aria-describedby={`${id}-label`}
-          onClick={() =>
-            void (loading ? local.cancelDownload(status.id) : local.download(status.id))
-          }
-        >
-          {loading ? t.cancelDownload : t.download}
-        </Button>
+      {(fit || state !== 'no-runtime') && (
+        <>
+          {fit && <FitLabel fit={fit} id={`${id}-fit`} />}
+          {state !== 'no-runtime' && (
+            <Button
+              kind={loading ? undefined : 'primary'}
+              aria-describedby={fit ? `${id}-label ${id}-fit` : `${id}-label`}
+              onClick={() =>
+                void (loading ? local.cancelDownload(status.id) : local.download(status.id))
+              }
+            >
+              {loading ? t.cancelDownload : t.download}
+            </Button>
+          )}
+        </>
       )}
     </Row>
   )
