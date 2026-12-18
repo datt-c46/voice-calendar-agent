@@ -2,11 +2,11 @@ import assert from 'node:assert/strict'
 import { after, before, beforeEach, describe, it } from 'node:test'
 import { BackendClient } from '../src/main/backend/backend-client'
 import { ApiError } from '../src/main/backend/http'
-import { createPkce, LoginError, signInWithGoogle } from '../src/main/backend/login'
+import { LoginError, signInWithGoogle } from '../src/main/backend/login'
 import { MemorySessionStore } from '../src/main/backend/session-store'
 import { startFakeBackend, type FakeBackend } from './helpers/fakeBackend'
 
-describe('signInWithGoogle (loopback + PKCE)', () => {
+describe('signInWithGoogle (OAuth 2.0 loopback, no PKCE)', () => {
   let fake: FakeBackend
   let client: BackendClient
   let opened: string[]
@@ -28,7 +28,7 @@ describe('signInWithGoogle (loopback + PKCE)', () => {
     opened.push(url)
     const login = fake.lastLogin
     assert.ok(login)
-    const code = fake.issueLoginCode(login.redirectUri, login.codeChallenge)
+    const code = fake.issueLoginCode(login.redirectUri)
     // A stray request (favicon, wrong state) must be ignored, not end the sign-in.
     assert.equal((await fetch(`${login.redirectUri}?code=evil&state=wrong`)).status, 404)
     const res = await fetch(`${login.redirectUri}?code=${code}&state=${login.state}`)
@@ -36,13 +36,7 @@ describe('signInWithGoogle (loopback + PKCE)', () => {
     assert.match(await res.text(), /Đăng nhập thành công/)
   }
 
-  it('creates an RFC 7636 S256 challenge', () => {
-    const { codeVerifier, codeChallenge } = createPkce()
-    assert.match(codeVerifier, /^[A-Za-z0-9_-]{43}$/)
-    assert.match(codeChallenge, /^[A-Za-z0-9_-]{43}$/)
-  })
-
-  it('opens the Google URL and exchanges the login code with the PKCE verifier', async () => {
+  it('opens the Google URL and exchanges the login code with its redirect URI only', async () => {
     const tokens = await signInWithGoogle({ client, openExternal: browserThatApproves })
     assert.deepEqual(opened, [fake.googleLocation])
     assert.match(tokens.accessToken, /^access-/)
@@ -50,10 +44,16 @@ describe('signInWithGoogle (loopback + PKCE)', () => {
     assert.ok(login)
     assert.match(login.redirectUri, /^http:\/\/127\.0\.0\.1:\d+\/callback$/)
     assert.match(login.state, /^[0-9a-f]{32}$/)
+    // No PKCE any more: only redirect_uri and state go to /auth/google/login.
+    assert.deepEqual([...login.query.keys()].sort(), ['redirect_uri', 'state'])
     const exchange = fake.requests.filter((r) => r.path === '/api/v1/auth/token').at(-1)
     const body = JSON.parse(exchange?.body ?? '{}') as Record<string, string>
-    assert.equal(body.grantType, 'authorization_code')
-    assert.equal(body.redirectUri, login.redirectUri)
+    assert.deepEqual(body, {
+      grantType: 'authorization_code',
+      code: body.code,
+      redirectUri: login.redirectUri
+    })
+    assert.match(body.code, /^login-code-\d+$/)
   })
 
   it('reports the error sent back by the backend (e.g. access_denied)', async () => {

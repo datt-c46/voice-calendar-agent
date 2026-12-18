@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { TokenResponse } from '../../shared/backend'
@@ -26,12 +26,6 @@ export interface GoogleLoginDeps {
   signal?: AbortSignal
 }
 
-export function createPkce(): { codeVerifier: string; codeChallenge: string } {
-  const codeVerifier = randomBytes(32).toString('base64url') // 43 chars of [A-Za-z0-9_-]
-  const codeChallenge = createHash('sha256').update(codeVerifier).digest('base64url') // exactly 43 chars
-  return { codeVerifier, codeChallenge }
-}
-
 function page(res: http.ServerResponse, status: number, message: string): void {
   res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
   res.end(
@@ -41,7 +35,8 @@ function page(res: http.ServerResponse, status: number, message: string): void {
 }
 
 /**
- * RFC 8252 sign-in: system browser + loopback listener + PKCE, against voice-backend's `/auth/google/login`.
+ * RFC 8252 sign-in: system browser + loopback listener, against voice-backend's `/auth/google/login`. Plain OAuth 2.0
+ * authorization code, no PKCE: the single-use login code is redeemed with the same redirect URI.
  *
  * The login URL is requested by the main process first (redirect: manual) so configuration errors such as
  * `503 GOOGLE_NOT_CONFIGURED` surface in the app immediately; only the resulting Google URL is opened in the browser.
@@ -49,7 +44,6 @@ function page(res: http.ServerResponse, status: number, message: string): void {
  */
 export async function signInWithGoogle(deps: GoogleLoginDeps): Promise<TokenResponse> {
   const fetchImpl = deps.fetch ?? ((input, init) => fetch(input, init))
-  const { codeVerifier, codeChallenge } = createPkce()
   const state = randomBytes(16).toString('hex')
 
   const server = http.createServer()
@@ -95,12 +89,7 @@ export async function signInWithGoogle(deps: GoogleLoginDeps): Promise<TokenResp
       })
 
       const loginUrl = new URL(`${deps.client.apiUrl}/auth/google/login`)
-      loginUrl.search = new URLSearchParams({
-        redirect_uri: redirectUri,
-        code_challenge: codeChallenge,
-        code_challenge_method: 'S256',
-        state
-      }).toString()
+      loginUrl.search = new URLSearchParams({ redirect_uri: redirectUri, state }).toString()
 
       void (async () => {
         const res = await send(fetchImpl, loginUrl.toString(), {
@@ -126,7 +115,6 @@ export async function signInWithGoogle(deps: GoogleLoginDeps): Promise<TokenResp
     return await deps.client.publicRequest<TokenResponse>('POST', '/auth/token', {
       grantType: 'authorization_code',
       code,
-      codeVerifier,
       redirectUri
     })
   } finally {

@@ -1,8 +1,7 @@
 /**
- * In-process HTTP stand-in for voice-backend's auth contract (token rotation with reuse detection, PKCE login,
- * Bearer checks), so the main-process client is tested over real sockets and real fetch.
+ * In-process HTTP stand-in for voice-backend's auth contract (token rotation with reuse detection, OAuth 2.0 loopback
+ * login without PKCE, Bearer checks), so the main-process client is tested over real sockets and real fetch.
  */
-import { createHash } from 'node:crypto'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { TokenResponse, UserDTO } from '../../src/shared/backend'
@@ -31,11 +30,11 @@ export interface FakeBackend {
   tokenDelayMs: number
   /** Location returned by /auth/google/login. */
   googleLocation: string
-  /** PKCE data of the last /auth/google/login call. */
-  lastLogin: { redirectUri: string; state: string; codeChallenge: string } | null
+  /** The last /auth/google/login call; `query` is every parameter the app sent. */
+  lastLogin: { redirectUri: string; state: string; query: URLSearchParams } | null
   issue(): TokenResponse
-  /** What the backend callback does after Google answered: a single-use login code bound to redirect + PKCE. */
-  issueLoginCode(redirectUri: string, codeChallenge: string): string
+  /** What the backend callback does after Google answered: a single-use login code bound to the redirect URI. */
+  issueLoginCode(redirectUri: string): string
   count(path: string): number
   close(): Promise<void>
 }
@@ -68,7 +67,7 @@ function fail(res: http.ServerResponse, status: number, code: string, message = 
 
 export async function startFakeBackend(): Promise<FakeBackend> {
   let seq = 0
-  const loginCodes = new Map<string, { redirectUri: string; codeChallenge: string }>()
+  const loginCodes = new Map<string, { redirectUri: string }>()
 
   const fake: Omit<FakeBackend, 'baseUrl' | 'apiUrl' | 'close'> = {
     requests: [],
@@ -96,9 +95,9 @@ export async function startFakeBackend(): Promise<FakeBackend> {
         user: USER
       }
     },
-    issueLoginCode(redirectUri: string, codeChallenge: string): string {
+    issueLoginCode(redirectUri: string): string {
       const code = `login-code-${++seq}`
-      loginCodes.set(code, { redirectUri, codeChallenge })
+      loginCodes.set(code, { redirectUri })
       return code
     },
     count(path: string): number {
@@ -156,10 +155,7 @@ export async function startFakeBackend(): Promise<FakeBackend> {
       }
       const login = loginCodes.get(body.code)
       loginCodes.delete(body.code)
-      const challenge = createHash('sha256')
-        .update(body.codeVerifier ?? '')
-        .digest('base64url')
-      if (!login || login.redirectUri !== body.redirectUri || login.codeChallenge !== challenge) {
+      if (!login || login.redirectUri !== body.redirectUri) {
         return fail(res, 400, 'INVALID_GRANT', 'Bad login code')
       }
       return json(res, 200, fake.issue())
@@ -181,7 +177,7 @@ export async function startFakeBackend(): Promise<FakeBackend> {
       fake.lastLogin = {
         redirectUri: q.get('redirect_uri') ?? '',
         state: q.get('state') ?? '',
-        codeChallenge: q.get('code_challenge') ?? ''
+        query: new URLSearchParams(q)
       }
       res.writeHead(302, { location: fake.googleLocation }).end()
       return
