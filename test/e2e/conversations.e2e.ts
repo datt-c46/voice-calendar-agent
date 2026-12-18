@@ -1,6 +1,7 @@
 /**
- * The conversations beside the chat, through the real app and a real voice-backend: every start of the app begins a
- * new one, and an earlier one goes on where it was left. Needs a display (skipped otherwise). Run: pnpm test:e2e
+ * The conversations, in the panel that their button in the header opens, through the real app and a real voice-backend:
+ * every start of the app begins a new one, and an earlier one goes on where it was left. Needs a display (skipped
+ * otherwise). Run: pnpm test:e2e
  * With E2E_SHOTS=<folder> it also saves pictures of the window at several sizes, in both themes.
  */
 import assert from 'node:assert/strict'
@@ -35,9 +36,10 @@ const TOMORROW = 'Ngày mai tôi có lịch gì?'
 /** A conversation in the list, without its date. */
 const row = (title: string): string =>
   `[...document.querySelectorAll('.conversation-open')].find(x => x.querySelector('.conversation-title').innerText === ${JSON.stringify(title)})`
-const firstTitle = `document.querySelector('.conversation-title').innerText`
+const firstTitle = `document.querySelector('.conversation-title')?.innerText`
 const input = element('.command-input')
-const drawer = element('dialog[open].sidebar-drawer')
+const panel = element('dialog[open].conversation-panel')
+const toggle = button(vi.header.conversations, '.app-header')
 const last = `[...document.querySelectorAll('.chat-message')].at(-1)`
 const confirmButtons = `document.querySelectorAll('.pending-btn').length`
 
@@ -89,31 +91,56 @@ describe(
       await app.waitFor(element('.command-input'), 'the app')
       await viewport(app, 1280, 800)
     }
-    const titles = (): Promise<string[]> =>
-      app.evaluate(`[...document.querySelectorAll('.conversation-title')].map(x => x.innerText)`)
+    /** Opens the panel of the conversations with the button in the header, unless it is open. */
+    const openList = async (): Promise<void> => {
+      if (await app.evaluate<boolean>(`!!${panel}`)) return
+      await click(app, toggle, 'the conversations')
+      await app.waitFor(`${panel} && ${element('.conversation-new')}`, 'the list')
+    }
+    /** Closes it as a user of the keyboard does. */
+    const closeList = async (): Promise<void> => {
+      if (!(await app.evaluate<boolean>(`!!${panel}`))) return
+      await pressKey(app, 'Escape')
+      await app.waitFor(`!${panel}`, 'the list closed')
+    }
+    const titles = async (): Promise<string[]> => {
+      await openList()
+      return app.evaluate(
+        `[...document.querySelectorAll('.conversation-title')].map(x => x.innerText)`
+      )
+    }
     /** What the list marks as the one on screen. */
-    const current = (): Promise<string[]> =>
-      app.evaluate(
+    const current = async (): Promise<string[]> => {
+      await openList()
+      return app.evaluate(
         `[...document.querySelectorAll('.conversations [aria-current]')].map(x => (x.querySelector('.conversation-title') ?? x).innerText)`
       )
+    }
+    /** Waits until the list shows what it is about. */
+    const listed = async (expression: string, label: string, timeoutMs?: number): Promise<void> => {
+      await openList()
+      await app.waitFor(expression, label, timeoutMs)
+    }
     const bubbles = (): Promise<string[]> =>
       app.evaluate(`[...document.querySelectorAll('.message-bubble')].map(x => x.innerText)`)
+    /** Types and sends, as the user does: the panel lies over the field, so it is closed first. */
     const ask = async (text: string): Promise<{ text: string; intent: string }> => {
+      await closeList()
       const before = await app.assistantCount()
       await app.typeCommand(text)
       await app.waitFor(answeredSince(before), `answer to "${text}"`, 30_000)
       return app.lastAssistant()
     }
+    /** A choice in the panel closes it. */
     const startNew = async (): Promise<void> => {
-      await click(app, button(t.start, '.conversations'), t.start)
-      await app.waitFor(`!${element('.chat-message')}`, 'an empty chat')
+      await openList()
+      await click(app, button(t.start, '.conversation-panel'), t.start)
+      await app.waitFor(`!${panel} && !${element('.chat-message')}`, 'an empty chat')
     }
     const reopen = async (title: string): Promise<void> => {
+      await openList()
       await click(app, row(title), title)
-      await app.waitFor(
-        `${row(title)}?.ariaCurrent === 'true' && ${element('.chat-message')}`,
-        `the messages of "${title}"`
-      )
+      await app.waitFor(`!${panel} && ${element('.chat-message')}`, `the messages of "${title}"`)
     }
 
     /** Leaves the window at the last of the sizes. */
@@ -162,15 +189,20 @@ describe(
 
     it('has no list before signing in, and an empty one after the first time', async () => {
       await app.waitFor(button(vi.header.signInDev), 'signed out')
-      assert.equal(await app.evaluate(`!!${element('.sidebar, .sidebar-toggle')}`), false)
+      assert.equal(
+        await app.evaluate(`!!${element('.conversations-toggle, .conversations')}`),
+        false
+      )
       await click(app, button(vi.header.signInDev), 'dev sign-in')
-      await app.waitFor(`${hasText(vi.app.signedInLocal)} && ${hasText(t.none)}`, 'signed in')
+      await app.waitFor(hasText(vi.app.signedInLocal), 'signed in')
+      assert.equal(await app.evaluate(`!!${panel}`), false, 'the list waits behind its button')
+      await listed(hasText(t.none), 'no conversation yet')
       assert.deepEqual(await current(), [t.start])
     })
 
     it('puts a conversation in the list with its first answer', async () => {
       assert.equal((await ask(MEETING)).intent, 'CREATE_EVENT')
-      await app.waitFor(row(MEETING), 'the first conversation')
+      await listed(row(MEETING), 'the first conversation')
       assert.deepEqual(await current(), [MEETING])
       assert.equal(
         await app.evaluate(`${element('.conversation-period')}.innerText`),
@@ -179,11 +211,11 @@ describe(
       assert.equal(await app.evaluate(hasText(t.none)), false)
 
       await startNew()
-      assert.deepEqual(await current(), [t.start])
       await app.waitFor(`document.activeElement === ${input}`, 'ready to type')
+      assert.deepEqual(await current(), [t.start])
       assert.equal((await stored()).length, 1, 'an empty conversation is not kept')
       assert.equal((await ask(LUNCH)).intent, 'CREATE_EVENT')
-      await app.waitFor(row(LUNCH), 'the second one')
+      await listed(row(LUNCH), 'the second one')
       assert.deepEqual(await titles(), [LUNCH, MEETING])
       assert.deepEqual(await current(), [LUNCH])
     })
@@ -200,7 +232,7 @@ describe(
       await shoot('1-reopened')
 
       assert.equal((await ask(TOMORROW)).intent, 'LIST_EVENTS')
-      await app.waitFor(`${firstTitle} === ${JSON.stringify(MEETING)}`, 'it moves to the top')
+      await listed(`${firstTitle} === ${JSON.stringify(MEETING)}`, 'it moves to the top')
       assert.deepEqual(await titles(), [MEETING, LUNCH])
       assert.deepEqual(
         (await storedMessages(MEETING)).filter(({ role }) => role === 'user').map((m) => m.content),
@@ -274,7 +306,7 @@ describe(
       const before = await bubbles()
       assert.ok(!before.includes(vi.chat.working), 'nothing is awaited here')
       answered()
-      await app.waitFor(row(JOKE), 'the conversation of the late answer')
+      await listed(row(JOKE), 'the conversation of the late answer')
       assert.deepEqual(await bubbles(), before)
       assert.deepEqual(await current(), [MEETING])
       await reopen(JOKE)
@@ -294,27 +326,24 @@ describe(
     })
 
     it('begins a new conversation when the app is started again', async () => {
+      // The app is closed with the list open.
       const known = await titles()
-      await click(app, button(vi.header.conversations, '.app-header'), 'hide the list')
-      await app.waitFor(`!${element('.sidebar')}`, 'hidden')
       await app.close()
       await launch()
-      await app.waitFor(hasText(email), 'still signed in')
+      await app.waitFor(`${hasText(email)} && ${toggle}`, 'still signed in')
       assert.equal(await app.evaluate(`!!${element('.chat-message')}`), false, 'an empty chat')
-      const toggle = button(vi.header.conversations, '.app-header')
-      assert.equal(await app.evaluate(`${toggle}.ariaExpanded`), 'false', 'the list stays hidden')
-      await click(app, toggle, 'show the list')
-      await app.waitFor(row(JOKE), 'the earlier conversations')
-      assert.equal(await app.evaluate(`${toggle}.ariaExpanded`), 'true')
+      assert.equal(await app.evaluate(`!!${panel}`), false, 'the list is closed again')
+      await listed(row(JOKE), 'the earlier conversations')
       assert.deepEqual(await titles(), known)
       assert.deepEqual(await current(), [t.start])
       await ask(TOMORROW)
-      await app.waitFor(row(TOMORROW), 'a conversation of its own')
+      await listed(row(TOMORROW), 'a conversation of its own')
       assert.deepEqual(await titles(), [TOMORROW, ...known])
     })
 
     it('deletes a conversation after asking', async () => {
       const remove = async (title: string): Promise<void> => {
+        await openList()
         await app.evaluate(`${row(title)}.scrollIntoView({ block: 'center' })`)
         await click(app, button(t.remove(title), '.conversations'), 'delete')
         await app.waitFor(hasText(t.removeText), 'it asks first')
@@ -358,8 +387,9 @@ describe(
 
     it('says so when a conversation cannot be read, or is gone', async () => {
       await backend.pause()
+      await openList()
       await click(app, row(MEETING), MEETING)
-      await app.waitFor(hasText(t.messagesFailed), 'the server is away')
+      await app.waitFor(`!${panel} && ${hasText(t.messagesFailed)}`, 'the server is away')
       await shoot('4-failed')
       await backend.restart()
       await click(app, button(t.retry, '.chat-feed'), 'try again')
@@ -374,19 +404,23 @@ describe(
         await server('DELETE', `/conversations/${gone?.id}`)
       }
       await deleteElsewhere(LUNCH)
+      await openList()
       await click(app, row(LUNCH), LUNCH)
-      await app.waitFor(`${hasText(t.gone)} && !${row(LUNCH)}`, 'deleted on another device')
+      await app.waitFor(hasText(t.gone), 'deleted on another device')
+      await listed(`!${row(LUNCH)}`, 'out of the list')
       assert.deepEqual(await current(), [t.start])
 
       // The same while it is on screen: what was typed can be sent again, in a new one.
       await reopen(JOKE)
       await deleteElsewhere(JOKE)
       await app.typeCommand(TOMORROW)
-      await app.waitFor(`${hasText(t.gone)} && !${row(JOKE)}`, 'deleted while it was open')
+      await app.waitFor(hasText(t.gone), 'deleted while it was open')
+      await listed(`!${row(JOKE)}`, 'out of the list')
       assert.deepEqual(await current(), [t.start])
       assert.equal(await app.evaluate(`${input}.value`), TOMORROW)
+      await closeList()
       await app.evaluate(`document.querySelector('.input-footer form').requestSubmit()`)
-      await app.waitFor(row(TOMORROW), 'a conversation of its own')
+      await listed(row(TOMORROW), 'a conversation of its own')
     })
 
     it('reads older conversations on demand', async () => {
@@ -397,10 +431,7 @@ describe(
 
       await startNew()
       await ask(TOMORROW) // brings the list up to date
-      await app.waitFor(
-        `${row(TOMORROW)} && ${button(t.more, '.conversations')}`,
-        'the newest ones'
-      )
+      await listed(`${row(TOMORROW)} && ${button(t.more, '.conversations')}`, 'the newest ones')
       assert.equal((await titles()).length, 20)
       await click(app, button(t.more, '.conversations'), t.more)
       await app.waitFor(row(all[all.length - 1]), 'all of them')
@@ -416,7 +447,7 @@ describe(
       // An old one that goes on moves to the top, and the others stay where they are.
       await reopen(MEETING)
       await ask(TOMORROW)
-      await app.waitFor(`${firstTitle} === ${JSON.stringify(MEETING)}`, 'at the top')
+      await listed(`${firstTitle} === ${JSON.stringify(MEETING)}`, 'at the top')
       assert.deepEqual(await titles(), [
         MEETING,
         TOMORROW,
@@ -424,12 +455,13 @@ describe(
       ])
     })
 
-    it('lies over the chat of a narrower window until something is chosen', async () => {
-      const toggle = button(vi.header.conversations, '.app-header')
-      const open = async (): Promise<void> => {
-        await click(app, toggle, 'the conversations')
-        await app.waitFor(`${drawer} && ${row(MEETING)}`, 'the list')
+    it('opens in the middle of the window at every size, and closes when that is wanted', async () => {
+      const mouse = async (type: string, x: number, y: number): Promise<void> => {
+        await app.cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 })
       }
+      /** A point beside the panel, in its lower left corner. */
+      const beside = (): Promise<{ x: number; y: number }> =>
+        app.evaluate(`({ x: 5, y: innerHeight - 5 })`)
       for (const [width, height] of [
         [1600, 900],
         [1120, 700],
@@ -438,64 +470,70 @@ describe(
         [360, 560]
       ]) {
         await viewport(app, width, height)
-        const docked = width >= 1120
-        await app.waitFor(`!!${element('.sidebar')} === ${docked}`, `the list at ${width} px`)
-        if (!docked) await open()
+        await settled(app)
+        // Its name stands beside its picture where there is room for it.
+        assert.equal(
+          await app.evaluate(`${element('.conversations-toggle-label')}.checkVisibility()`),
+          width >= 860,
+          `the name of the button at ${width} px`
+        )
+        await openList()
+        await app.waitFor(row(MEETING), 'the list')
+        await app.waitFor(
+          `document.activeElement?.matches('.conversation-panel [aria-current]')`,
+          'the focus on the one on screen'
+        )
         await settled(app)
         const fits = await app.evaluate(`(() => {
-        const list = document.querySelector('.conversations').getBoundingClientRect()
-        const chat = document.querySelector('.chat-feed').getBoundingClientRect()
+        const box = document.querySelector('dialog[open].conversation-panel').getBoundingClientRect()
         return {
           sideways: document.documentElement.scrollWidth > innerWidth,
-          list: list.left >= 0 && list.right <= innerWidth && list.bottom <= innerHeight + 1,
-          chat: chat.width > 300,
+          inside: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
+          centred: Math.abs(box.left - (innerWidth - box.right)) <= 1 && Math.abs(box.top - (innerHeight - box.bottom)) <= 1,
           input: document.querySelector('.input-footer').getBoundingClientRect().bottom <= innerHeight + 1
         }
       })()`)
         assert.deepEqual(
           fits,
-          { sideways: false, list: true, chat: true, input: true },
+          { sideways: false, inside: true, centred: true, input: true },
           `${width} px`
         )
-        if (!docked) {
-          await pressKey(app, 'Escape')
-          await app.waitFor(`!${drawer}`, 'Escape closes it')
-        }
+        await pressKey(app, 'Escape')
+        await app.waitFor(`!${panel}`, 'Escape closes it')
+        await app.waitFor(`document.activeElement === ${toggle}`, 'the focus is back on its button')
       }
 
-      await open()
-      await shoot('6-drawer', [
+      await openList()
+      await shoot('6-panel', [
         [960, 720],
         [360, 560]
       ])
-      for (const type of ['mousePressed', 'mouseReleased'])
-        await app.cdp('Input.dispatchMouseEvent', {
-          type,
-          x: 350,
-          y: 300,
-          button: 'left',
-          clickCount: 1
-        })
-      await app.waitFor(`!${drawer}`, 'a click beside it closes it')
+      // A press that began in it and ends beside it is no click beside it.
+      await settled(app)
+      const title = await app.evaluate<{ x: number; y: number }>(`(() => {
+        const { left, top, height } = document.querySelector('.conversation-panel h2').getBoundingClientRect()
+        return { x: left + 5, y: top + height / 2 }
+      })()`)
+      const { x, y } = await beside()
+      await mouse('mousePressed', title.x, title.y)
+      await mouse('mouseReleased', x, y)
+      await new Promise((r) => setTimeout(r, 300))
+      assert.equal(await app.evaluate(`!!${panel}`), true, 'a press that began in it')
+      await mouse('mousePressed', x, y)
+      await mouse('mouseReleased', x, y)
+      await app.waitFor(`!${panel}`, 'a click beside it closes it')
 
-      await open()
+      await openList()
       await click(app, row(TOMORROW), TOMORROW)
       await app.waitFor(
-        `!${drawer} && ${element('.chat-message')}?.innerText.includes(${JSON.stringify(TOMORROW)})`,
+        `!${panel} && ${element('.chat-message')}?.innerText.includes(${JSON.stringify(TOMORROW)})`,
         'the chosen one'
       )
       await app.waitFor(`document.activeElement === ${input}`, 'ready to go on')
-      await open()
-      await click(app, button(t.start, 'dialog'), t.start)
-      await app.waitFor(`!${drawer} && !${element('.chat-message')}`, 'a new one')
-
-      // It does not come back by itself over the chat when the window was wide in between.
-      await open()
-      await viewport(app, 1280, 800)
-      await app.waitFor(element('.sidebar'), 'beside the chat')
-      await viewport(app, 960, 720)
-      await app.waitFor(`!${element('.sidebar')}`, 'narrow again')
-      assert.equal(await app.evaluate(`!!${drawer}`), false)
+      await openList()
+      await click(app, button(t.start, '.conversation-panel'), t.start)
+      await app.waitFor(`!${panel} && !${element('.chat-message')}`, 'a new one')
+      await app.waitFor(`document.activeElement === ${input}`, 'ready to type')
       await viewport(app, 1280, 800)
     })
 
@@ -508,11 +546,11 @@ describe(
     it('sums each one up in a title, with the day on which it began', async () => {
       const [one, both] = ['Khám răng', 'Khám răng và đón con']
       backend.gemini.titleOf = (said) => (said.length > 1 ? both : one)
-      await app.waitFor(row(MEETING), 'the list')
+      await listed(row(MEETING), 'the list')
       const others = await titles()
       await startNew()
       await ask('Tạo lịch khám răng ngày mai lúc 15 giờ')
-      await app.waitFor(row(one), 'its title')
+      await listed(row(one), 'its title')
       assert.equal(await app.evaluate(`${row(one)}.textContent`), `${one} - ${today}`)
       const hint = await app.evaluate<string>(`${row(one)}.title`)
       assert.match(hint, new RegExp(`^${one}\\n\\d\\d:\\d\\d ${today}$`))
@@ -522,9 +560,10 @@ describe(
       await ask('Tạo lịch đón con ngày mai lúc 17 giờ')
       await new Promise((r) => setTimeout(r, 1000))
       assert.equal(naming(), asked)
+      await openList()
       assert.equal(await app.evaluate(firstTitle), one)
       await startNew()
-      await app.waitFor(row(both), 'what it is about by now')
+      await listed(row(both), 'what it is about by now')
       assert.equal(naming(), asked + 1)
       assert.deepEqual(
         (await titles()).slice(0, 5),
@@ -546,32 +585,38 @@ describe(
       backend.gemini.textStatus = 429
       await startNew()
       await ask(command)
-      await app.waitFor(row('Cắt tóc'), 'the event')
+      await listed(row('Cắt tóc'), 'the event')
       assert.equal((await stored())[0].titledAt, null)
       backend.gemini.textStatus = 200
       await ask(TOMORROW)
-      await app.waitFor(row(command), 'the model, as soon as more is said')
+      await listed(row(command), 'the model, as soon as more is said')
     })
 
     it('belongs to the account that is signed in', async () => {
       await reopen(MEETING)
       await click(app, button(vi.header.signOut, '.app-header'), 'sign out')
       await app.waitFor(hasText(vi.app.signedOut), 'signed out')
-      assert.equal(await app.evaluate(`!!${element('.conversations')}`), false)
+      assert.equal(
+        await app.evaluate(`!!${element('.conversations, .conversations-toggle')}`),
+        false
+      )
       assert.deepEqual(await bubbles(), [vi.app.signedOut])
       await click(app, button(vi.header.signInDev), 'dev sign-in')
-      await app.waitFor(`${hasText(vi.app.signedInLocal)} && ${row(MEETING)}`, 'signed in again')
+      await app.waitFor(`${hasText(vi.app.signedInLocal)} && ${toggle}`, 'signed in again')
+      await listed(row(MEETING), 'the same list')
       assert.deepEqual(await current(), [t.start])
     })
 
     it('calls one after its event without any model', async () => {
       await server('DELETE', '/me/llm-keys/gemini')
+      await closeList()
       await click(app, button(vi.header.signOut, '.app-header'), 'sign out')
       await click(app, button(vi.header.signInDev), 'dev sign-in')
-      await app.waitFor(`${hasText(vi.app.signedInLocal)} && ${row(MEETING)}`, 'signed in again')
+      await app.waitFor(`${hasText(vi.app.signedInLocal)} && ${toggle}`, 'signed in again')
+      await listed(row(MEETING), 'the same list')
       const asked = backend.gemini.calls.length
       await ask('Tạo lịch đá bóng ngày mai lúc 18 giờ')
-      await app.waitFor(row('Đá bóng'), 'the event')
+      await listed(row('Đá bóng'), 'the event')
       assert.equal(backend.gemini.calls.length, asked)
     })
 
@@ -581,14 +626,17 @@ describe(
       ollama.answer = JSON.stringify({ titles: [{ conversation: 1, title }] })
       await backend.saveGeminiKey(email)
       const asked = backend.gemini.calls.length
+      await closeList()
+      const origin = await app.evaluate<number>('performance.timeOrigin')
       await app.evaluate(`(() => {
         const key = 'voice-calendar-device'
         const settings = JSON.parse(localStorage.getItem(key) ?? '{}')
         localStorage.setItem(key, JSON.stringify({ ...settings, localLlm: true }))
         location.reload()
       })()`)
+      await app.waitFor(`performance.timeOrigin !== ${origin} && ${toggle}`, 'loaded again')
       // It waits until nothing else has been going on for a while.
-      await app.waitFor(`${element('.sidebar')} && ${row(title)}`, 'named', 40_000)
+      await listed(row(title), 'named', 40_000)
       const [{ prompt }] = ollama.chats
       assert.equal(prompt, 'Conversation 1 (Vietnamese):\n- Tạo lịch đá bóng ngày mai lúc 18 giờ')
       assert.equal(backend.gemini.calls.length, asked, 'nothing goes online')

@@ -45,7 +45,7 @@
   border-radius: var(--radius);
   content: '';
 }
-.side-panel .is-folded {
+.app-container .is-folded {
   display: flex;
   align-items: center;
   min-height: 44px;

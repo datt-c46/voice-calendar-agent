@@ -1,16 +1,23 @@
-/* The list of conversations (ConversationSidebar): beside the chat, or over it in a window without room for both. */
-.sidebar {
-  grid-area: conversations;
-  min-width: 0;
-  min-height: 0;
-  border-right: 1px solid var(--line);
+/* The list of conversations (ConversationPanel): a panel over the window, opened by its button in the header. */
+.workspace-dialog.conversation-panel {
+  width: min(560px, calc(100% - 28px));
+  height: min(640px, calc(100% - 28px));
+  max-height: none;
+}
+/* The list scrolls, not the panel: the button for a new conversation stays at the top. */
+.conversation-panel .dialog-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  padding: 0 0 0 20px;
+  overflow: hidden;
 }
 .conversations {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
-  height: 100%;
   min-height: 0;
-  padding: 18px 12px 0 0;
+  padding: 12px 10px 0 0;
 }
 .conversation-new {
   display: flex;
@@ -99,6 +106,10 @@
   background: var(--primary-soft);
   color: var(--text);
 }
+/* The muted date is too faint on the colour of the open conversation in the dark theme (under 4.5:1). */
+.conversation-open[aria-current] time {
+  color: var(--text-soft);
+}
 .conversation-open[aria-current] {
   font-weight: 600;
 }
@@ -156,7 +167,8 @@
   color: var(--text-soft);
 }
 .conversation-confirm [role='alert'] {
-  color: var(--danger);
+  /* --danger is a little too light on --danger-soft for small text; this red reads at 4.5:1 and more in both themes. */
+  color: var(--kind-deleted);
   font-weight: 600;
 }
 .conversation-confirm-actions {
@@ -184,38 +196,8 @@
   margin: 4px 0 0 10px;
 }
 
-.sidebar-drawer {
-  width: min(310px, calc(100% - 44px));
-  height: 100%;
-  max-height: none;
-  margin: 0 auto 0 0;
-  padding: 0;
-  border: 0;
-  border-right: 1px solid var(--line);
-  background: var(--bg);
-  color: var(--text);
-  box-shadow: var(--shadow);
-}
-.sidebar-drawer::backdrop {
-  background: rgba(5, 24, 24, 0.52);
-}
-.sidebar-drawer-content {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  padding-left: 14px;
-}
-.sidebar-drawer-head {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 10px 0 2px;
-}
-.sidebar-drawer-head h2 {
-  font-size: 16px;
-}
-.sidebar-drawer .conversations {
-  flex: 1 1 auto;
-  padding-top: 12px;
+@media (max-width: 639px) {
+  .conversation-panel .dialog-body {
+    padding-left: 14px;
+  }
 }

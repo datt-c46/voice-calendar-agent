@@ -238,20 +238,16 @@ button:disabled {
   background: var(--line-strong) content-box;
 }
 
+/* One column, in the order of the DOM; the rows of what is not there take no room. */
 .app-container {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) repeat(4, auto);
-  grid-template-areas: 'header' 'chat' 'voice' 'agenda' 'suggest' 'input';
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
+  grid-template-areas: 'header' 'agenda' 'suggest' 'chat' 'voice' 'input';
   width: min(100%, 1280px);
   height: 100%;
   margin: 0 auto;
   padding: 0 clamp(12px, 2.6vw, 32px);
-}
-/* One column: the parts of the side panel are rows of the window. */
-.side-panel,
-.side-scroll {
-  display: contents;
 }
 .suggestions-container {
   grid-area: suggest;
@@ -1387,14 +1383,13 @@ kbd {
   border-radius: 8px;
   font-weight: 600;
 }
-.sidebar-toggle {
-  display: grid;
+.conversations-toggle {
+  display: inline-flex;
   flex: none;
-  place-items: center;
-  width: 38px;
-  /* Its icon stands at the edge of the window's content, not its box. */
-  margin-left: -9px;
-  padding: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 38px;
 }
 .nav-action:hover,
 .dialog-close:hover {
@@ -1530,46 +1525,56 @@ kbd {
   height: min(660px, calc(100% - 28px));
   max-height: none;
 }
+/* The calendar in a column at the left; beside it the rest, one under the other as in one column. */
 @media (min-width: 860px) {
-  .app-container {
-    grid-template-columns: minmax(0, 1fr) clamp(272px, 31%, 360px);
-    grid-template-rows: auto minmax(0, 1fr) auto;
-    grid-template-areas: 'header header' 'chat side' 'input side';
+  .app-container.has-agenda {
+    grid-template-columns: clamp(232px, 28%, 280px) minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      'header header'
+      'agenda suggest'
+      'agenda chat'
+      'agenda voice'
+      'agenda input';
     column-gap: clamp(18px, 2.4vw, 28px);
   }
-  .app-container.has-sidebar {
-    grid-template-columns: clamp(264px, 24%, 304px) minmax(0, 1fr) clamp(272px, 26%, 360px);
+  .suggestions-container {
+    margin-top: 18px;
+    padding-top: 0;
+  }
+}
+/*
+ * Three columns: the calendar, the chat, and the samples over the voice. Signed out there is no calendar. The rows are
+ * given again with the calendar, as its rule of the middle widths weighs more.
+ */
+@media (min-width: 1120px) {
+  .app-container {
+    /* The keyboard and screen readers go down each column in turn, as the eye does, not in the order of the DOM. */
+    reading-flow: grid-columns;
+    grid-template-columns: minmax(0, 1fr) clamp(272px, 31%, 360px);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'header header'
+      'chat suggest'
+      'chat voice'
+      'input voice';
+    column-gap: clamp(18px, 2.4vw, 28px);
+  }
+  .app-container.has-agenda {
+    grid-template-columns: clamp(240px, 22%, 300px) minmax(0, 1fr) clamp(272px, 24%, 340px);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
     grid-template-areas:
       'header header header'
-      'conversations chat side'
-      'conversations input side';
+      'agenda chat suggest'
+      'agenda chat voice'
+      'agenda input voice';
     width: min(100%, 1540px);
   }
-  /* The voice card stays in view; what is under it scrolls. */
-  .side-panel {
-    display: flex;
-    grid-area: side;
-    flex-direction: column;
-    gap: 14px;
-    min-height: 0;
-    padding-top: 18px;
-  }
-  .side-scroll {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    gap: 18px;
-    min-height: 0;
-    /* As in the chat: the scroll bar stands outside the column. */
-    margin-inline: -4px -12px;
-    padding: 0 2px 18px 4px;
-    overflow: hidden auto;
-    scrollbar-gutter: stable;
-  }
+  /* The voice card is as high as what it tells, under the samples; the bottom of the window stops it. */
   .voice-card {
-    flex: none;
-    max-height: 46%;
-    margin-top: 0;
+    align-self: start;
+    max-height: calc(100% - 32px);
+    margin: 14px 0 18px;
     padding: 16px;
   }
   .voice-bar {
@@ -1584,7 +1589,6 @@ kbd {
     display: none;
   }
   .suggestions-container {
-    flex: none;
     padding: 0 2px;
   }
   .suggestion-list {
@@ -1601,6 +1605,12 @@ kbd {
     border-radius: 0;
     white-space: normal;
     font-size: 13px;
+  }
+}
+/* A narrow window shows the conversations button as its icon only. */
+@media (max-width: 859px) {
+  .conversations-toggle-label {
+    display: none;
   }
 }
 @media (max-width: 639px) {
@@ -1684,6 +1694,29 @@ kbd {
   .voice-card {
     gap: 8px;
     padding: 10px 14px;
+  }
+}
+/* The same beside the calendar's column; the samples stay, but for a very short window. */
+@media (min-width: 860px) and (max-width: 1119px) and (max-height: 700px) {
+  .app-header {
+    padding: 10px 0 8px;
+  }
+  .brand-subtitle,
+  .suggestions-container .panel-title,
+  .voice-card > .panel-title {
+    display: none;
+  }
+  .suggestions-container {
+    margin-top: 12px;
+  }
+  .voice-card {
+    gap: 8px;
+    padding: 10px 14px;
+  }
+}
+@media (min-width: 860px) and (max-width: 1119px) and (max-height: 599px) {
+  .suggestions-container {
+    display: none;
   }
 }
 

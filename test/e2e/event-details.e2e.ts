@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { after, afterEach, before, describe, it } from 'node:test'
 import { promisify } from 'node:util'
+import { AGENDA_GROUPS, agendaGroupOf } from '../../src/renderer/src/utils/agenda'
 import { eventColorHex } from '../../src/renderer/src/utils/eventColors'
 import type { CalendarEventDTO } from '../../src/shared/backend'
 import { vi } from '../../src/shared/i18n/vi'
@@ -143,10 +144,14 @@ describe(
       await app.waitFor(`${answers} > ${before}`, `answer to "${text}"`)
       return app.lastAssistant()
     }
-    const titles = (section: string): Promise<string[]> =>
-      app.evaluate(
-        `[...document.querySelectorAll('.agenda-panel section[aria-label=${JSON.stringify(section)}] .agenda-title')].map(x => x.innerText)`
+    /** What is coming up, through all of its groups, or what has just been. */
+    const titles = (part: 'upcoming' | 'recent'): Promise<string[]> => {
+      const sections =
+        part === 'recent' ? '[data-group=recent]' : '[data-group]:not([data-group=recent])'
+      return app.evaluate(
+        `[...document.querySelectorAll('.agenda-panel section${sections} .agenda-title')].map(x => x.innerText)`
       )
+    }
     const save = async (): Promise<void> => {
       await click(app, button(vi.editor.save, 'dialog'), 'save')
       await app.waitFor(`!${form}`, 'saved: the form closes')
@@ -212,8 +217,28 @@ describe(
     it('lists what comes next and what has just been, in the colours of the tags', async () => {
       await app.waitFor(row(MEETING), 'the calendar beside the chat')
       // The daily event has one row, however many of its days are ahead.
-      assert.deepEqual(await titles(vi.agenda.upcoming), [MEETING, GYM, LUNCH, CALL, DEFENCE])
-      assert.deepEqual(await titles(vi.agenda.recent), [STANDUP, DENTIST, REPORT])
+      assert.deepEqual(await titles('upcoming'), [MEETING, GYM, LUNCH, CALL, DEFENCE])
+      assert.deepEqual(await titles('recent'), [STANDUP, DENTIST, REPORT])
+      // Each in the group of its first day (this week, this month, later), the groups in that order; what has just
+      // been comes last. Which group tomorrow is in depends on the day of the week.
+      const groupOf = (title: string): string =>
+        `${row(title)}?.closest('section[data-group]')?.dataset.group`
+      const listed = await coming()
+      const expected = new Map<string, string>([[MEETING, 'thisWeek']])
+      for (const title of [GYM, LUNCH, CALL, DEFENCE]) {
+        const event = listed.find((one) => one.summary === title)
+        assert.ok(event, title)
+        expected.set(title, agendaGroupOf(event, Date.now()))
+      }
+      for (const [title, group] of expected)
+        assert.equal(await app.evaluate(groupOf(title)), group, title)
+      const order = AGENDA_GROUPS.filter((id) => [...expected.values()].includes(id))
+      assert.deepEqual(
+        await app.evaluate(
+          `[...document.querySelectorAll('.agenda-panel .agenda-heading')].map(x => x.innerText)`
+        ),
+        [...order.map((id) => vi.agenda.groups[id]), vi.agenda.recent]
+      )
       assert.equal(await app.evaluate(colorOf(row(MEETING))), eventColorHex('blueberry'))
       assert.equal(await app.evaluate(colorOf(row(CALL))), '', 'no tag: the colour of the app')
       const now = `[...document.querySelectorAll('.agenda-now')].map(x => x.closest('.agenda-row').querySelector('.agenda-title').innerText)`
@@ -348,7 +373,7 @@ describe(
       await save()
       await app.waitFor(`${card(GYM_ALONE)} && !${card(GYM)}`, 'the new name on its card')
       // The next of the other days follows in the list.
-      assert.deepEqual(await titles(vi.agenda.upcoming), [MEETING, GYM_ALONE, LUNCH, CALL, GYM])
+      assert.deepEqual(await titles('upcoming'), [MEETING, GYM_ALONE, LUNCH, CALL, GYM, DEFENCE])
 
       const events = await coming()
       const times = (title: string): number[] =>
@@ -368,14 +393,14 @@ describe(
 
     it('changes every day of a repeating event, and how it repeats', async () => {
       const { occurrence, series, fixed } = vi.editor.scopes
-      const upcoming = [MEETING, GYM_ALONE, LUNCH, CALL, GYM_RENAMED]
+      const upcoming = [MEETING, GYM_ALONE, LUNCH, CALL, GYM_RENAMED, DEFENCE]
       assert.equal((await ask('Ngày kia tôi có lịch gì?')).intent, 'LIST_EVENTS')
       await click(app, row(GYM), GYM)
       await click(app, field(series), 'every day is meant')
       await fill(app, field(vi.editor.name), GYM_RENAMED)
       await save()
       await app.waitFor(`${card(GYM_RENAMED)} && !${card(GYM)}`, 'the new name on its card')
-      assert.deepEqual(await titles(vi.agenda.upcoming), upcoming)
+      assert.deepEqual(await titles('upcoming'), upcoming)
       const all = (await coming()).filter((event) => event.seriesId === ids.get(GYM))
       assert.ok(all.length > 2, `${all.length} days`)
       assert.deepEqual([...new Set(all.map((event) => event.summary))], [GYM_RENAMED])
@@ -391,7 +416,7 @@ describe(
         `${card(GYM_RENAMED)}?.innerText.includes(${JSON.stringify(vi.event.repeats.weekly)})`,
         'the new repetition on the card'
       )
-      assert.deepEqual(await titles(vi.agenda.upcoming), upcoming)
+      assert.deepEqual(await titles('upcoming'), upcoming)
       // Counted from the day that was open; the one changed alone stays as it was.
       const weeks = (await coming()).filter((event) => event.summary === GYM_RENAMED).slice(0, 2)
       assert.deepEqual(

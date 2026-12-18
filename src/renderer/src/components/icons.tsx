@@ -168,14 +168,6 @@ export const PlayIcon = (props: IconProps): React.JSX.Element => (
   </Icon>
 )
 
-/** A window with a column at its left. */
-export const SidebarIcon = (props: IconProps): React.JSX.Element => (
-  <Icon {...props}>
-    <rect x="2" y="3" width="12" height="10" rx="2" />
-    <path d="M6.4 3v10" />
-  </Icon>
-)
-
 export const CopyIcon = (props: IconProps): React.JSX.Element => (
   <Icon {...props}>
     <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" />

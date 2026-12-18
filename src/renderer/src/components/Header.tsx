@@ -2,7 +2,7 @@ import React, { type ReactNode } from 'react'
 import type { AuthStatusDTO, CalendarStatusDTO } from '../../../shared/ipc'
 import { describeError } from '../../../shared/errors'
 import { useText } from '../hooks/useText'
-import { SidebarIcon } from './icons'
+import { ChatIcon } from './icons'
 
 export interface HeaderProps {
   /** null while the first status is loading. */
@@ -16,10 +16,9 @@ export interface HeaderProps {
   onDisconnectGoogle: () => void
   theme: 'light' | 'dark'
   onToggleTheme: () => void
-  /** The list of conversations is on screen. */
-  sidebarOpen: boolean
-  onToggleSidebar: () => void
   onOpenSettings: () => void
+  /** Opens the panel with the list of conversations. */
+  onOpenConversations: () => void
   /** Which language model answers. */
   model?: ReactNode
 }
@@ -35,9 +34,8 @@ export const Header: React.FC<HeaderProps> = ({
   onDisconnectGoogle,
   theme,
   onToggleTheme,
-  sidebarOpen,
-  onToggleSidebar,
   onOpenSettings,
+  onOpenConversations,
   model
 }) => {
   const t = useText()
@@ -57,18 +55,6 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <header className="app-header">
       <div className="header-start">
-        {signedIn && (
-          <button
-            className="nav-action sidebar-toggle"
-            type="button"
-            aria-label={t.header.conversations}
-            title={t.header.conversations}
-            aria-expanded={sidebarOpen}
-            onClick={onToggleSidebar}
-          >
-            <SidebarIcon size={20} />
-          </button>
-        )}
         {/* The URL line is hidden on narrow windows; the tooltip keeps it reachable. */}
         <div
           className="brand"
@@ -89,7 +75,7 @@ export const Header: React.FC<HeaderProps> = ({
         {signedIn && (
           <button
             type="button"
-            className="nav-action"
+            className="nav-action settings-open"
             aria-haspopup="dialog"
             onClick={onOpenSettings}
           >
@@ -108,6 +94,20 @@ export const Header: React.FC<HeaderProps> = ({
           </span>
           <span>{theme === 'dark' ? t.header.light : t.header.dark}</span>
         </button>
+        {/* At the top right. A narrow window shows only its icon. */}
+        {signedIn && (
+          <button
+            type="button"
+            className="nav-action conversations-toggle"
+            aria-haspopup="dialog"
+            aria-label={t.header.conversations}
+            title={t.header.conversations}
+            onClick={onOpenConversations}
+          >
+            <ChatIcon size={18} />
+            <span className="conversations-toggle-label">{t.header.conversationsShort}</span>
+          </button>
+        )}
       </nav>
       <div className="header-status">
         {auth === null && (

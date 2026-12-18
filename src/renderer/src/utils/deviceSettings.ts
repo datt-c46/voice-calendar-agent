@@ -9,7 +9,7 @@ export const THEMES = ['system', 'light', 'dark'] as const
 export const SPEAK_MODES = ['always', 'voice', 'never'] as const
 /** Seconds without a command after which the assistant waits for the wake phrase again. */
 export const AWAKE_SECONDS = [15, 30, 60, 120, 300] as const
-/** The cards of the right column. */
+/** The cards that stand in a column of a wide window, and can be folded there. */
 export const SIDE_PANELS = ['voice', 'agenda', 'samples'] as const
 export type SidePanel = (typeof SIDE_PANELS)[number]
 export const SPEECH_RATE = { min: 0.75, max: 1.5, step: 0.05 } as const
@@ -56,9 +56,7 @@ export interface DeviceSettings extends WindowSettings {
   /** A language model on this computer reads the messages, once it is installed: `localModel`. */
   localLlm: boolean
   localModel: LocalModelId
-  /** The list of conversations stands beside the chat, where the window has room for it. */
-  sidebar: boolean
-  /** The cards of the right column of which only the title line is shown. */
+  /** The cards of a column of which only the title line is shown. */
   folded: readonly SidePanel[]
   /** The user has been through the tour for new users, or has closed it. */
   tourSeen: boolean
@@ -94,7 +92,6 @@ export const DEFAULT_DEVICE_SETTINGS: Readonly<DeviceSettings> = {
   chimes: true,
   localLlm: false,
   localModel: DEFAULT_LOCAL_MODEL,
-  sidebar: true,
   folded: [],
   tourSeen: false
 }
@@ -142,7 +139,6 @@ const VALID: { [K in keyof DeviceSettings]: (value: unknown) => boolean } = {
   chimes: isBoolean,
   localLlm: isBoolean,
   localModel: isLocalModel,
-  sidebar: isBoolean,
   folded: (value) => Array.isArray(value) && value.every(oneOf(SIDE_PANELS)),
   tourSeen: isBoolean
 }

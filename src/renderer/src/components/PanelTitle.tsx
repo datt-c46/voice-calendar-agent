@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type { Fold } from '../hooks/useFold'
 import './panel-title.css'
 
-/** The title of a card in the right column: a click folds the card into this one line, and unfolds it again. */
+/** The title of a card in a column: a click folds the card into this one line, and unfolds it again. */
 export function PanelTitle({
   title,
   fold,

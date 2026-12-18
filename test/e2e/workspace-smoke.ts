@@ -116,8 +116,8 @@ const row = (title: string): string =>
   `[...document.querySelectorAll('.conversation-open')].find(x => x.querySelector('.conversation-title').innerText === ${JSON.stringify(title)})`
 
 /**
- * The list over the chat of a narrow window: an earlier conversation goes on where it was left, the one before it is
- * still there, and an answer that comes after another one was opened does not show up in that.
+ * The list in the panel that its button in the header opens: an earlier conversation goes on where it was left, the one
+ * before it is still there, and an answer that comes after another one was opened does not show up in that.
  */
 async function smokeConversations(
   app: ElectronApp,
@@ -126,12 +126,12 @@ async function smokeConversations(
   said: { draft: string; live: string; next: string }
 ): Promise<void> {
   const t = vi.conversations
-  const drawer = element('dialog[open].sidebar-drawer')
+  const panel = element('dialog[open].conversation-panel')
   const input = element('.command-input')
   const closed = `!${element('dialog[open]')}`
   const open = async (): Promise<void> => {
     await click(app, button(vi.header.conversations, '.app-header'), 'the conversations')
-    await app.waitFor(`${drawer} && ${row(said.live)}`, 'the list')
+    await app.waitFor(`${panel} && ${row(said.live)}`, 'the list')
   }
   const choose = async (title: string): Promise<void> => {
     await open()

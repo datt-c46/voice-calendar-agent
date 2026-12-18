@@ -5,7 +5,6 @@ import {
   type AgentExecutionResult,
   type VadState
 } from '../hooks/useVoiceActivity'
-import { useText } from '../hooks/useText'
 import type { WakePhrase } from '../hooks/useWakePhrase'
 import { saveDeviceSettings } from '../utils/deviceSettings'
 import { talkLevel } from '../utils/voiceState'
@@ -39,8 +38,6 @@ interface VoiceWorkspaceProps {
   suspended: boolean
   /** Signed out: listening would only produce errors. */
   disabled: boolean
-  /** Goes under the status card, in the side column of a wide window. */
-  side: ReactNode
   children: (voice: VoiceControls) => ReactNode
 }
 
@@ -61,10 +58,8 @@ export function VoiceWorkspace({
   onShortcut,
   suspended,
   disabled,
-  side,
   children
 }: VoiceWorkspaceProps): React.JSX.Element {
-  const { app: t } = useText()
   const { wakeEnabled } = useDeviceSettings()
   const waitForPhrase = wakeEnabled && wake.available === true
   const voice = useVoiceActivity({ onVoiceCommand, sleepWhenIdle: waitForPhrase })
@@ -91,15 +86,12 @@ export function VoiceWorkspace({
 
   return (
     <>
-      <aside className="side-panel" aria-label={t.side}>
-        <VoiceStatusCard
-          voice={voice}
-          signedOut={disabled}
-          sleepsWhenIdle={waitForPhrase}
-          wakePhrase={wake.phrase}
-        />
-        <div className="side-scroll">{side}</div>
-      </aside>
+      <VoiceStatusCard
+        voice={voice}
+        signedOut={disabled}
+        sleepsWhenIdle={waitForPhrase}
+        wakePhrase={wake.phrase}
+      />
       {children({
         state: vadState,
         listening: LISTENING_STATES.has(vadState),

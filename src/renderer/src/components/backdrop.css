@@ -31,7 +31,6 @@
 
 [data-backdrop]
   :is(
-    .sidebar,
     .chat-empty,
     .chat-earlier,
     .voice-card,
@@ -76,26 +75,12 @@
   background: var(--glass);
   content: '';
 }
-[data-backdrop] .sidebar {
-  margin: 16px 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-}
-[data-backdrop] .sidebar .conversations {
-  padding: 12px 12px 0;
-}
-[data-backdrop] :is(.app-header, .sidebar, .chat-earlier, .voice-card) .link-btn {
+[data-backdrop] :is(.app-header, .chat-earlier, .voice-card) .link-btn {
   color: var(--primary-hover);
 }
 [data-backdrop] .status-item:is(.is-error, .is-warn) {
   padding: 1px 10px;
   border-radius: 999px;
-  background: var(--surface);
-}
-[data-backdrop] .conversation-note[role='alert'] {
-  margin: 8px 0 2px;
-  padding: 8px 12px;
-  border-radius: var(--radius-sm);
   background: var(--surface);
 }
 
@@ -158,12 +143,16 @@
   border-radius: 999px;
 }
 @media (min-width: 860px) {
+  [data-backdrop] .suggestions-container {
+    margin-top: 18px;
+  }
+}
+/* In the column at the right, as the boxes beside it. */
+@media (min-width: 1120px) {
   [data-backdrop] .suggestions-container:not(.is-folded) {
-    margin-top: 0;
     padding: 14px 16px 6px;
   }
   [data-backdrop] .suggestions-container.is-folded {
-    margin-top: 0;
     padding: 0 16px;
   }
 }

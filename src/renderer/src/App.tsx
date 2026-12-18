@@ -11,13 +11,14 @@ import { AgendaPanel } from './components/AgendaPanel'
 import { ChatFeed } from './components/ChatFeed'
 import { CommandInput } from './components/CommandInput'
 import { CommandSuggestions } from './components/CommandSuggestions'
-import { ConversationSidebar } from './components/ConversationSidebar'
+import { ConversationPanel } from './components/ConversationPanel'
 import { EventEditor } from './components/EventEditor'
 import { Header } from './components/Header'
 import { ModelBadge } from './components/ModelBadge'
 import { VoiceWorkspace } from './components/VoiceWorkspace'
 import { SettingsDialog } from './components/settings/SettingsDialog'
 import type { SettingsTab } from './components/settings/TabIcon'
+import type { StepId } from './tour/steps'
 import { Tour } from './tour/Tour'
 import { useTour } from './tour/useTour'
 import { AgentExecutionResult } from './hooks/useVoiceActivity'
@@ -46,7 +47,6 @@ import { useAnsweringModel } from './hooks/useAnsweringModel'
 import { useConversations } from './hooks/useConversations'
 import { useConversationTitles } from './hooks/useConversationTitles'
 import { useDeviceSettings } from './hooks/useDeviceSettings'
-import { useMediaQuery } from './hooks/useMediaQuery'
 import { useReminders } from './hooks/useReminders'
 import { useTheme, useWindowSettings } from './hooks/useAppearance'
 import { useLang, useText } from './hooks/useText'
@@ -80,9 +80,6 @@ function speakReply(response: AgentCommandResult): void {
   }
 }
 
-/** From this width on the list of conversations fits beside the chat and the side panel. */
-const SIDEBAR_FITS = '(min-width: 1120px)'
-
 /** The conversation on screen. */
 interface Thread {
   /** Sent with every command so "có"/"không" answers and follow-ups stay in it; undefined until its first answer. */
@@ -112,7 +109,9 @@ export function App(): React.JSX.Element {
   useEffect(() => {
     messagesRef.current = messages
   }, [messages])
-  const [settingsOpen, setSettingsOpen] = useState(false)
+  /** `guide`: opened by the tour on the guide to a model, while the tour waits behind them. */
+  const [settings, setSettings] = useState<'closed' | 'open' | 'guide'>('closed')
+  const settingsOpen = settings !== 'closed'
   /** The event whose details are open. */
   const [editing, setEditing] = useState<CalendarEventDTO | null>(null)
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general')
@@ -134,6 +133,11 @@ export function App(): React.JSX.Element {
   const [calendar, setCalendar] = useState<CalendarStatusDTO | null>(null)
   const [signingIn, setSigningIn] = useState(false)
   const tour = useTour()
+  /** Where the tour is, for what the button of Settings does there. */
+  const tourStep = useRef<StepId | null>(null)
+  const tellTourStep = useCallback((id: StepId): void => {
+    tourStep.current = id
+  }, [])
   const [isProcessing, setIsProcessing] = useState(false)
   // Connecting or disconnecting Google puts another calendar behind the same account.
   const agenda = useAgenda(
@@ -143,11 +147,9 @@ export function App(): React.JSX.Element {
   useReminders(agenda.events)
   const conversations = useConversations(auth?.isAuthenticated ? auth.userEmail : null)
   const { refresh: refreshConversations, forget: forgetConversation } = conversations
-  const sidebarFits = useMediaQuery(SIDEBAR_FITS)
-  const { sidebar, localLlm } = useDeviceSettings()
-  /** In a narrow window the list lies over the chat, until something in it is chosen. */
-  const [drawerOpen, setDrawerOpen] = useState(false)
-  if (drawerOpen && sidebarFits) setDrawerOpen(false)
+  const { localLlm } = useDeviceSettings()
+  /** The list of conversations lies over the window, until something in it is chosen. */
+  const [conversationsOpen, setConversationsOpen] = useState(false)
 
   const changeThread = useCallback((next: Thread): void => {
     threadRef.current = next
@@ -184,11 +186,13 @@ export function App(): React.JSX.Element {
           signingOutRef.current
         )
         accountRef.current = account
+        // Why Gemini did not read for the last account says nothing about the next one.
+        defaultTtsService.clearFallback()
         threadVersion.current++
         earlierRef.current = Promise.resolve()
         changeThread(NEW_THREAD)
-        setDrawerOpen(false)
-        setSettingsOpen(false)
+        setConversationsOpen(false)
+        setSettings('closed')
         setEditing(null)
         setDraft('')
         setMessages(
@@ -478,6 +482,7 @@ export function App(): React.JSX.Element {
     // useVoiceActivity speaks the answer itself: do not synthesize it twice.
     async (text: string) => {
       if (!accountEmail || accountEmail !== accountRef.current) return
+      setConversationsOpen(false) // the answer comes in the chat
       return handleSendCommand(text, { speak: false, source: 'voice' })
     },
     [accountEmail, handleSendCommand]
@@ -551,28 +556,25 @@ export function App(): React.JSX.Element {
     void defaultTtsService.refreshVoices()
   }, [language, t])
 
-  const sidebarOpen = signedIn && (sidebarFits ? sidebar : drawerOpen)
-  const toggleSidebar = (): void => {
-    if (sidebarFits) saveDeviceSettings({ sidebar: !sidebar })
-    else setDrawerOpen(true)
-  }
   /** Then the user can say or type right away what comes next. */
   const focusInput = (): void => {
     requestAnimationFrame(() => inputRef.current?.focus()) // what lay over it is gone by then
   }
-  const leaveSidebar = (): void => {
-    setDrawerOpen(false)
+  const leaveConversations = (): void => {
+    setConversationsOpen(false)
     focusInput()
   }
   // Without the server there is nothing to try: the first tour waits for a start with it.
   const canTour = auth !== null && auth.error !== 'BACKEND_UNREACHABLE'
+  // Behind Settings opened from the tour it waits, and shows nothing.
   const showTour =
     (tour.open === 'asked' || (tour.open === 'first' && canTour)) &&
-    !settingsOpen &&
+    settings !== 'open' &&
+    !conversationsOpen &&
     editing === null
 
   return (
-    <div className={`app-container${sidebarOpen && sidebarFits ? ' has-sidebar' : ''}`}>
+    <div className={`app-container${signedIn ? ' has-agenda' : ''}`}>
       <Header
         auth={auth}
         calendar={calendar}
@@ -588,12 +590,17 @@ export function App(): React.JSX.Element {
         onSignOut={() => tellFailure(signOut(), t.app.signOutFailed)}
         onDisconnectGoogle={() => tellFailure(disconnectGoogle(), t.app.googleDisconnectFailed)}
         theme={theme}
-        sidebarOpen={sidebarOpen}
-        onToggleSidebar={toggleSidebar}
         onOpenSettings={() => {
+          if (showTour && tourStep.current === 'model') {
+            // That step is about choosing the AI: on to its guide, and the tour goes on once Settings are closed.
+            setSettingsTab('ai')
+            setSettings('guide')
+            return
+          }
           tour.end() // its last step leads there
-          setSettingsOpen(true)
+          setSettings('open')
         }}
+        onOpenConversations={() => setConversationsOpen(true)}
         model={
           model &&
           signedIn && (
@@ -603,7 +610,7 @@ export function App(): React.JSX.Element {
               covered={settingsOpen}
               onOpen={() => {
                 setSettingsTab('ai')
-                setSettingsOpen(true)
+                setSettings('open')
               }}
             />
           )
@@ -611,26 +618,15 @@ export function App(): React.JSX.Element {
         onToggleTheme={toggleTheme}
       />
 
-      {sidebarOpen && (
-        <ConversationSidebar
-          key={`conversations ${auth.userEmail}`}
-          docked={sidebarFits}
-          feed={conversations}
-          current={thread.id}
-          onNew={() => {
-            startNewThread()
-            leaveSidebar()
-          }}
-          onOpen={(id) => {
-            if (id !== threadRef.current.id) openThread(id)
-            leaveSidebar()
-          }}
-          onDeleted={(id) => {
-            if (id === threadRef.current.id) startNewThread()
-          }}
-          onClose={() => setDrawerOpen(false)}
-        />
-      )}
+      {signedIn && <AgendaPanel feed={agenda} onOpen={openEvent} />}
+      <CommandSuggestions
+        llm={llm}
+        disabled={isProcessing || !signedIn}
+        onSelectSuggestion={(text) => {
+          setDraft(text)
+          inputRef.current?.focus()
+        }}
+      />
 
       <ChatFeed
         signedIn={signedIn}
@@ -646,7 +642,11 @@ export function App(): React.JSX.Element {
         onEditEvent={openEvent}
       />
 
-      {/* DOM order = Tab order = visual order at every width (see the grid in main.css). */}
+      {/*
+        DOM order = Tab order = the order of the column(s) in which the chat is (see the grid in main.css): calendar,
+        samples, chat, voice, input. In the widest window the samples and the voice stand in their own column, and
+        `reading-flow` takes the keyboard down each column in turn: calendar, chat, input, samples, voice.
+      */}
       <VoiceWorkspace
         key={auth?.userEmail ?? 'guest'}
         suspended={settingsOpen || editing !== null}
@@ -655,23 +655,10 @@ export function App(): React.JSX.Element {
         onVoiceCommand={handleVoiceCommand}
         onShortcut={() => {
           if (editing) return false // what was typed there would be lost
-          setSettingsOpen(false)
-          setDrawerOpen(false)
+          setSettings('closed')
+          setConversationsOpen(false)
           return true
         }}
-        side={
-          <>
-            {signedIn && <AgendaPanel feed={agenda} onOpen={openEvent} />}
-            <CommandSuggestions
-              llm={llm}
-              disabled={isProcessing || !signedIn}
-              onSelectSuggestion={(text) => {
-                setDraft(text)
-                inputRef.current?.focus()
-              }}
-            />
-          </>
-        }
       >
         {(voice) => (
           <>
@@ -687,13 +674,17 @@ export function App(): React.JSX.Element {
             />
             {showTour && (
               <Tour
+                key={tour.run}
                 signedIn={signedIn}
                 signingIn={signingIn}
                 draft={draft}
                 processing={isProcessing}
                 messages={messages}
                 voice={voice}
+                model={model}
+                paused={settings === 'guide'}
                 onDraft={setDraft}
+                onStep={tellTourStep}
                 onEnd={() => {
                   tour.end()
                   focusInput()
@@ -716,14 +707,15 @@ export function App(): React.JSX.Element {
           key={`settings ${auth.userEmail}`}
           tab={settingsTab}
           onTabChange={setSettingsTab}
-          onClose={() => setSettingsOpen(false)}
+          onClose={() => setSettings('closed')}
+          aiGuide={settings === 'guide'}
           auth={auth}
           calendar={calendar}
           signingIn={signingIn}
           wake={wake}
           shortcutActive={shortcutActive}
           onStartTour={() => {
-            setSettingsOpen(false)
+            setSettings('closed')
             saveDeviceSettings({ folded: [] }) // it points at what is in the cards
             startNewThread() // what is tried out does not go into the conversation on screen
             tour.begin()
@@ -743,6 +735,25 @@ export function App(): React.JSX.Element {
               void refreshConversations()
             }
           }}
+        />
+      )}
+      {signedIn && conversationsOpen && (
+        <ConversationPanel
+          key={`conversations ${auth.userEmail}`}
+          feed={conversations}
+          current={thread.id}
+          onNew={() => {
+            startNewThread()
+            leaveConversations()
+          }}
+          onOpen={(id) => {
+            if (id !== threadRef.current.id) openThread(id)
+            leaveConversations()
+          }}
+          onDeleted={(id) => {
+            if (id === threadRef.current.id) startNewThread()
+          }}
+          onClose={() => setConversationsOpen(false)}
         />
       )}
     </div>

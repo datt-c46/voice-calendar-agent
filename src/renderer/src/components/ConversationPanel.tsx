@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ConversationSummary } from '../../../shared/backend'
 import { useAction } from '../hooks/useAction'
 import type { ConversationFeed } from '../hooks/useConversations'
@@ -6,7 +6,8 @@ import { useNow } from '../hooks/useNow'
 import { useText } from '../hooks/useText'
 import { byPeriod, dateOf, dateTimeOf } from '../utils/conversations'
 import { PlusIcon, TrashIcon } from './icons'
-import './conversation-sidebar.css'
+import { WorkspaceDialog } from './WorkspaceDialog'
+import './conversation-panel.css'
 
 interface ConversationListProps {
   feed: ConversationFeed
@@ -17,68 +18,19 @@ interface ConversationListProps {
   onDeleted: (id: string) => void
 }
 
-/** The conversations beside the chat, or over it in a window without room for both. */
-export function ConversationSidebar({
-  docked,
+/**
+ * The conversations, in a panel over the window that its button in the header opens. Escape, a click beside it, or a
+ * choice in it closes it.
+ */
+export function ConversationPanel({
   onClose,
   ...list
-}: ConversationListProps & { docked: boolean; onClose: () => void }): React.JSX.Element {
+}: ConversationListProps & { onClose: () => void }): React.JSX.Element {
   const { conversations: t } = useText()
-  if (!docked) {
-    return (
-      <Drawer title={t.title} onClose={onClose}>
-        <ConversationList {...list} />
-      </Drawer>
-    )
-  }
   return (
-    <nav className="sidebar" aria-label={t.title}>
+    <WorkspaceDialog title={t.title} className="conversation-panel" lightDismiss onClose={onClose}>
       <ConversationList {...list} />
-    </nav>
-  )
-}
-
-function Drawer({
-  title,
-  onClose,
-  children
-}: {
-  title: string
-  onClose: () => void
-  children: ReactNode
-}): React.JSX.Element {
-  const t = useText()
-  const ref = useRef<HTMLDialogElement>(null)
-  useLayoutEffect(() => {
-    const dialog = ref.current!
-    dialog.showModal()
-    return () => dialog.close()
-  }, [])
-
-  return (
-    <dialog
-      ref={ref}
-      className="sidebar-drawer"
-      aria-label={title}
-      onCancel={(event) => {
-        event.preventDefault()
-        onClose()
-      }}
-      // Its content covers all of it: a click on the dialog itself is one on what lies behind.
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose()
-      }}
-    >
-      <div className="sidebar-drawer-content">
-        <header className="sidebar-drawer-head">
-          <h2>{title}</h2>
-          <button className="dialog-close" type="button" onClick={onClose} aria-label={t.app.close}>
-            ×
-          </button>
-        </header>
-        {children}
-      </div>
-    </dialog>
+    </WorkspaceDialog>
   )
 }
 
@@ -95,6 +47,10 @@ function ConversationList({
   const groups = useMemo(() => byPeriod(items ?? [], now), [items, now])
   const listRef = useRef<HTMLDivElement>(null)
   const loading = loadingMore || (items === null && !failed)
+  // It opens at the conversation on screen, or at the button for a new one.
+  useEffect(() => {
+    listRef.current?.querySelector<HTMLElement>('[aria-current]')?.focus()
+  }, [])
 
   async function remove(id: string): Promise<void> {
     const buttons = [...listRef.current!.querySelectorAll<HTMLElement>('[data-conversation]')]

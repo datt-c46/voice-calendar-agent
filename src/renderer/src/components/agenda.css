@@ -144,23 +144,39 @@
   font-size: 12px;
 }
 
+/* A column of its own at the left, as high as the window: the list scrolls in it. */
 @media (min-width: 860px) {
   .agenda-panel {
-    flex: none;
-    margin-top: 0;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    margin: 18px 0;
     padding-top: 14px;
+  }
+  /* Folded, it is the line of its title at the top of the column. */
+  .agenda-panel.is-folded {
+    flex-direction: row;
+    align-self: start;
   }
   .agenda-panel > .panel-title {
     padding: 0 16px;
   }
   .agenda-body {
+    flex: 1 1 auto;
+    min-height: 0;
     max-height: none;
+    padding: 0 0 10px 8px;
+    scrollbar-gutter: stable;
   }
 }
 /* One column: an open agenda takes the place of the samples, so the chat keeps its room. */
 @media (max-width: 859px) {
   .app-container:has(.agenda-panel[open]) .suggestions-container {
     display: none;
+  }
+  /* Above the chat now: a little lower, so the chat keeps more than a few lines. */
+  .agenda-body {
+    max-height: 22vh;
   }
 }
 /* A short window in one column: the chat needs the room. */

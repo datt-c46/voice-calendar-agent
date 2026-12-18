@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import { afterEach, describe, it } from 'node:test'
-import type { CalendarEventDTO } from '../src/shared/backend'
+import type { CalendarEventDTO, Weekday } from '../src/shared/backend'
 import { setLang } from '../src/shared/i18n'
 import {
+  agendaGroupOf,
   agendaOf,
   agendaQueries,
+  agendaView,
   agendaWhen,
   clockTime,
   dayLabel,
@@ -42,6 +44,15 @@ const allDay = (id: string, date: string, endExclusive: string): CalendarEventDT
   end: { date: endExclusive, dateTime: `${endExclusive}T00:00:00+07:00`, timeZone: TZ }
 })
 const ids = (events: CalendarEventDTO[]): string[] => events.map((event) => event.id)
+/** An event at instants written in full, of any year, in a time zone. */
+const timed = (id: string, start: string, end: string, timeZone = TZ): CalendarEventDTO => ({
+  ...at(id, '12-16T00:00', '12-16T01:00'),
+  start: { dateTime: start, timeZone },
+  end: { dateTime: end, timeZone }
+})
+/** An hour on a day, in Vietnam. */
+const onDay = (date: string): CalendarEventDTO =>
+  timed(date, `${date}T09:00:00+07:00`, `${date}T10:00:00+07:00`)
 
 afterEach(() => setLang('vi'))
 
@@ -123,6 +134,169 @@ describe('agendaOf', () => {
       NOW
     )
     assert.deepEqual(upcoming, [])
+  })
+})
+
+describe('agendaGroupOf', () => {
+  const group = (event: CalendarEventDTO, now = NOW, weekStart?: Weekday): string =>
+    agendaGroupOf(event, now, weekStart)
+
+  it('puts what starts by Sunday into this week, then the rest of the month, then what comes after', () => {
+    assert.equal(group(at('today', '12-16T14:00', '12-16T15:00')), 'thisWeek')
+    assert.equal(group(at('sunday night', '12-20T23:30', '12-20T23:45')), 'thisWeek')
+    assert.equal(group(at('monday', '12-21T09:00', '12-21T10:00')), 'thisMonth')
+    assert.equal(group(at('new year eve', '12-31T20:00', '12-31T23:00')), 'thisMonth')
+    assert.equal(group(onDay('2027-01-01')), 'later')
+  })
+
+  it('counts the days in the time zone of the event, as its label does', () => {
+    // 23:30 on Sunday in Vietnam is already Monday in Tokyo.
+    const late = at('late', '12-20T23:30', '12-20T23:45')
+    late.start.timeZone = 'Asia/Tokyo'
+    assert.equal(group(late), 'thisMonth')
+    assert.match(dayLabel(late, NOW), /21\/12$/)
+  })
+
+  it('reads all-day events by their date, and keeps one that began before this week in it', () => {
+    assert.equal(group(allDay('sunday', '2026-12-20', '2026-12-21')), 'thisWeek')
+    assert.equal(group(allDay('monday', '2026-12-21', '2026-12-22')), 'thisMonth')
+    assert.equal(group(at('trip', '12-12T09:00', '12-17T18:00')), 'thisWeek')
+    assert.equal(group(allDay('holidays', '2026-11-30', '2026-12-19')), 'thisWeek')
+  })
+
+  it('can begin the week on Sunday', () => {
+    assert.equal(group(at('saturday', '12-19T09:00', '12-19T10:00'), NOW, 'sun'), 'thisWeek')
+    assert.equal(group(at('sunday', '12-20T09:00', '12-20T10:00'), NOW, 'sun'), 'thisMonth')
+  })
+
+  it('follows the week across the end of the month and of the year', () => {
+    // Wednesday 30/12: the week goes on in January, and nothing is left of this month after it.
+    const lastWeek = Date.parse('2026-12-30T10:00:00+07:00')
+    assert.equal(group(onDay('2027-01-02'), lastWeek), 'thisWeek')
+    assert.equal(group(onDay('2027-01-04'), lastWeek), 'later')
+    const { groups } = agendaView([onDay('2027-01-04'), onDay('2027-01-02')], lastWeek)
+    assert.deepEqual(
+      groups.map(({ id }) => id),
+      ['thisWeek', 'later']
+    )
+    // On Sunday evening Monday is next week.
+    assert.equal(group(onDay('2026-12-21'), Date.parse('2026-12-20T22:00:00+07:00')), 'thisMonth')
+    // Tuesday 1/12: the week began in November.
+    const first = Date.parse('2026-12-01T10:00:00+07:00')
+    assert.equal(group(onDay('2026-12-06'), first), 'thisWeek')
+    assert.equal(group(onDay('2026-12-07'), first), 'thisMonth')
+  })
+
+  it('counts days, not hours, on the day the clocks go back', () => {
+    // Sunday 1/11/2026 in New York, the last day of summer time.
+    const now = Date.parse('2026-11-01T12:00:00-05:00')
+    const inNewYork = (start: string, end: string): CalendarEventDTO =>
+      timed(start, start, end, 'America/New_York')
+    assert.equal(
+      group(inNewYork('2026-11-01T23:30:00-05:00', '2026-11-01T23:59:00-05:00'), now),
+      'thisWeek'
+    )
+    assert.equal(
+      group(inNewYork('2026-11-02T00:30:00-05:00', '2026-11-02T01:30:00-05:00'), now),
+      'thisMonth'
+    )
+    assert.equal(
+      group(inNewYork('2026-12-01T09:00:00-05:00', '2026-12-01T10:00:00-05:00'), now),
+      'later'
+    )
+  })
+})
+
+describe('agendaView', () => {
+  const view = (events: CalendarEventDTO[], now = NOW): [string, string[]][] =>
+    agendaView(events, now).groups.map(({ id, events: rows }) => [id, ids(rows)])
+
+  it('groups what has not ended in time order, the one going on first, and leaves out empty groups', () => {
+    assert.deepEqual(
+      view([
+        onDay('2027-01-05'),
+        at('tomorrow', '12-17T09:00', '12-17T10:00'),
+        at('this morning', '12-16T08:00', '12-16T09:00'),
+        at('running', '12-16T10:00', '12-16T11:00')
+      ]),
+      [
+        ['thisWeek', ['running', 'tomorrow']],
+        ['later', ['2027-01-05']]
+      ]
+    )
+    assert.deepEqual(agendaView([], NOW), { groups: [], recent: [] })
+  })
+
+  it('orders a group by start, then end, then title', () => {
+    assert.deepEqual(
+      view([
+        at('b', '12-17T09:00', '12-17T10:00'),
+        at('long', '12-17T09:00', '12-17T12:00'),
+        at('a', '12-17T09:00', '12-17T10:00'),
+        at('early', '12-17T08:00', '12-17T09:00')
+      ]),
+      [['thisWeek', ['early', 'a', 'b', 'long']]]
+    )
+  })
+
+  it('gives a repeating event one row, in the group of its next day', () => {
+    const daily = ['15', '17', '18', '19', '20', '21', '22', '28'].map((day) =>
+      at(`s_${day}`, `12-${day}T09:00`, `12-${day}T10:00`, { repeat: 'daily' })
+    )
+    assert.deepEqual(view([...daily, at('exam', '12-22T13:00', '12-22T14:00')]), [
+      ['thisWeek', ['s_17']],
+      ['thisMonth', ['exam']]
+    ])
+  })
+
+  it('shows thirty rows of this week at most, twenty of the month and ten after it, the next ones', () => {
+    const hourly = (prefix: string, count: number, from: string): CalendarEventDTO[] =>
+      Array.from({ length: count }, (_, i) => {
+        const start = Date.parse(from) + i * 3_600_000
+        const iso = (ms: number): string => new Date(ms).toISOString()
+        return timed(`${prefix}${i}`, iso(start), iso(start + 1_800_000))
+      })
+    const shown = view([
+      ...hourly('w', 35, '2026-12-17T00:00:00+07:00'),
+      ...hourly('m', 25, '2026-12-22T00:00:00+07:00'),
+      ...hourly('l', 15, '2027-01-05T00:00:00+07:00')
+    ])
+    assert.deepEqual(
+      shown.map(([id, rows]) => [id, rows.length, rows[0], rows.at(-1)]),
+      [
+        ['thisWeek', 30, 'w0', 'w29'],
+        ['thisMonth', 20, 'm0', 'm19'],
+        ['later', 10, 'l0', 'l9']
+      ]
+    )
+  })
+
+  it('leaves out cancelled events and ones without a readable time', () => {
+    const broken = at('b', '12-17T09:00', '12-17T10:00')
+    assert.deepEqual(
+      view([
+        at('c', '12-17T09:00', '12-17T10:00', { status: 'cancelled' }),
+        { ...broken, start: { dateTime: 'soon', timeZone: TZ } },
+        { ...broken, id: 'b2', end: { dateTime: '', timeZone: TZ } }
+      ]),
+      []
+    )
+  })
+
+  it('takes the days of this machine for a time zone it does not know', () => {
+    // Noon UTC is the same day in every time zone of the world but the farthest east, which is still this week.
+    const odd = timed('odd', '2026-12-17T12:00:00Z', '2026-12-17T13:00:00Z', 'Not/AZone')
+    assert.deepEqual(view([odd]), [['thisWeek', ['odd']]])
+  })
+
+  it('shows what has just ended as the short list does', () => {
+    const past = ['15', '14', '13', '12', '11'].map((day) =>
+      at(`past ${day}`, `12-${day}T09:00`, `12-${day}T10:00`)
+    )
+    const events = [...past, at('this morning', '12-16T08:00', '12-16T09:00'), onDay('2027-01-05')]
+    const { recent } = agendaView(events, NOW)
+    assert.deepEqual(recent, agendaOf(events, NOW).recent)
+    assert.deepEqual(ids(recent), ['this morning', 'past 15', 'past 14'])
   })
 })
 

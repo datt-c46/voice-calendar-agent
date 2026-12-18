@@ -4,7 +4,7 @@ import type { AgendaFeed } from '../hooks/useAgenda'
 import { useFold } from '../hooks/useFold'
 import { useNow } from '../hooks/useNow'
 import { useText } from '../hooks/useText'
-import { agendaHours, agendaOf, agendaWhen, EMPTY_AGENDA, isHappening } from '../utils/agenda'
+import { agendaHours, agendaView, agendaWhen, EMPTY_VIEW, isHappening } from '../utils/agenda'
 import { eventStyle } from '../utils/eventColors'
 import { repeatText } from '../utils/repeatRules'
 import { CalendarIcon, RepeatIcon } from './icons'
@@ -16,16 +16,20 @@ interface AgendaPanelProps {
   onOpen: (event: CalendarEventDTO) => void
 }
 
-/** What is coming up and what has just been, at a glance; a click on an event opens its details. */
+/**
+ * What is coming up, by this week, this month and later, and what has just been, at a glance; a click on an event opens
+ * its details.
+ */
 export function AgendaPanel({ feed, onOpen }: AgendaPanelProps): React.JSX.Element {
   const { agenda: t, event: eventText } = useText()
   const now = useNow()
   const fold = useFold('agenda')
   const { events, failed, refresh } = feed
-  const { upcoming, recent } = useMemo(
-    () => (events ? agendaOf(events, now) : EMPTY_AGENDA),
+  const { groups, recent } = useMemo(
+    () => (events ? agendaView(events, now) : EMPTY_VIEW),
     [events, now]
   )
+  const upcoming = groups.reduce((sum, group) => sum + group.events.length, 0)
 
   const row = (event: CalendarEventDTO, over: boolean): React.JSX.Element => {
     const title = event.summary || eventText.untitled
@@ -76,18 +80,15 @@ export function AgendaPanel({ feed, onOpen }: AgendaPanelProps): React.JSX.Eleme
         </p>
       )}
       {events === null && !failed && <p className="agenda-note">{t.loading}</p>}
-      {events !== null && (
-        <section aria-label={t.upcoming}>
-          <h3 className="agenda-heading">{t.upcoming}</h3>
-          {upcoming.length ? (
-            <ul className="agenda-list">{upcoming.map((event) => row(event, false))}</ul>
-          ) : (
-            <p className="agenda-note">{t.empty}</p>
-          )}
+      {events !== null && upcoming === 0 && <p className="agenda-note">{t.empty}</p>}
+      {groups.map((group) => (
+        <section key={group.id} data-group={group.id} aria-label={t.groups[group.id]}>
+          <h3 className="agenda-heading">{t.groups[group.id]}</h3>
+          <ul className="agenda-list">{group.events.map((event) => row(event, false))}</ul>
         </section>
-      )}
+      ))}
       {recent.length > 0 && (
-        <section aria-label={t.recent}>
+        <section data-group="recent" aria-label={t.recent}>
           <h3 className="agenda-heading">{t.recent}</h3>
           <ul className="agenda-list">{recent.map((event) => row(event, true))}</ul>
         </section>
@@ -95,7 +96,7 @@ export function AgendaPanel({ feed, onOpen }: AgendaPanelProps): React.JSX.Eleme
     </div>
   )
 
-  const count = events !== null && <span className="agenda-count">{t.count(upcoming.length)}</span>
+  const count = events !== null && <span className="agenda-count">{t.count(upcoming)}</span>
 
   if (fold.inColumn) {
     return (

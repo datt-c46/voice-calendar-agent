@@ -9,8 +9,9 @@
  *
  * States: 1-signed-out, 2-chat-confirm (event cards + Xác nhận/Hủy), 3-voice (after a spoken command),
  * 4-voice-details ('Chi tiết' expanded), 5-asleep (waiting for the wake phrase), 6-settings-<lang>-<tab> and
- * 7-main-<lang> in each language, and 8-long-header (worst-case header: server unreachable, long e-mail, Google reauth
- * link, long time zone; injected into the DOM, so only the header is meaningful).
+ * 7-main-<lang> in each language, 8-long-header (worst-case header: server unreachable, long e-mail, Google reauth
+ * link, long time zone; injected into the DOM, so only the header is meaningful) and 9-conversations (the panel that
+ * the button at the top right opens over the window; taken before 8, in the last language).
  * Sizes include the minimum window height (560) at tablet and phone widths.
  */
 import { execFile } from 'node:child_process'
@@ -227,6 +228,13 @@ async function main(): Promise<void> {
       await new Promise((r) => setTimeout(r, 1000))
       await capture(app, outDir, `7-main-${lang}`, reports)
     }
+
+    const panel = `document.querySelector('dialog[open].conversation-panel')`
+    await click(app, button(shown.header.conversations, '.app-header'), 'the conversations')
+    await app.waitFor(panel, 'the panel of the conversations')
+    await capture(app, outDir, '9-conversations', reports)
+    await app.evaluate(`${panel}.querySelector('.dialog-close').click()`)
+    await app.waitFor(`!${panel}`, 'the panel closed')
 
     await app.evaluate(LONG_HEADER)
     await capture(app, outDir, '8-long-header', reports)
