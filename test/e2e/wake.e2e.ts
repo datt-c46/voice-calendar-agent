@@ -130,7 +130,9 @@ describe('wake phrase (GUI)', { skip: hasDisplay ? false : 'no display', timeout
     })
   })
 
-  afterEach(async () => {
+  afterEach(async (context) => {
+    const { passed } = context as unknown as { passed?: boolean }
+    if (passed === false && app) console.error(`renderer logs:\n${app.logs.slice(-60).join('\n')}`)
     await app?.close()
     app = undefined
     setLang('vi')
