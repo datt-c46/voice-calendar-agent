@@ -43,7 +43,8 @@ const CONVERSATIONS: Readonly<Record<Lang, Conversation>> = {
     model: 'stt-vi/encoder.int8.onnx',
     before: 'Ngày mai tôi có lịch gì?',
     command: ['đặt lịch họp nhóm', 'lúc chín giờ sáng mai.'],
-    yes: 'Vâng, tôi đồng ý.',
+    // "Vâng, tôi …" is written down by the model on this computer as "Văn tu …" about every other time.
+    yes: 'Đồng ý.',
     title: 'họp nhóm'
   },
   en: {
