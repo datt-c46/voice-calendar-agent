@@ -103,6 +103,11 @@ describe('dates and speech in each language', () => {
     const { uiText, ttsText } = formatAgentResponse('Micro đang bật. Bấm vào micro để tắt.')
     assert.equal(uiText, 'Micro đang bật. Bấm vào micro để tắt.')
     assert.equal(ttsText, 'mi crô đang bật. Bấm vào mi crô để tắt.')
+    // "AI" the way it is said here; the word "ai" (who) stays as it is.
+    assert.equal(
+      formatAgentResponse('Hãy chọn AI cho trợ lý. Ai cũng dùng được.').ttsText,
+      'Hãy chọn ây ai cho trợ lý. Ai cũng dùng được.'
+    )
     setLang('en')
     assert.equal(formatAgentResponse('A micro test.').ttsText, 'A micro test.')
   })

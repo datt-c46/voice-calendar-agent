@@ -14,6 +14,7 @@ import { promisify } from 'node:util'
 import { litBox, type Box, type Size } from '../../src/renderer/src/tour/place'
 import type { StepId } from '../../src/renderer/src/tour/steps'
 import { vi } from '../../src/shared/i18n/vi'
+import { PROVIDERS } from '../../src/shared/llmProviders'
 import { startE2EBackend, type E2EBackend } from './backendHarness'
 import { clipWithPause, launchApp, type ElectronApp } from './electronApp'
 import { button, choose, click, element, field, hasText, pressKey, settled, viewport } from './page'
@@ -151,7 +152,8 @@ describe('tour (GUI)', { skip: hasDisplay ? false : 'no display', timeout: 400_0
       cwd: APP_DIR,
       timeout: 240_000
     })
-    backend = await startE2EBackend({ RATE_LIMIT_MAX: '1000' })
+    // The saved key of Gemini is used only by a server that asks a model.
+    backend = await startE2EBackend({ INTENT_EXTRACTOR: 'hybrid', RATE_LIMIT_MAX: '1000' })
     await backend.saveGeminiKey(email)
     await launch()
   })
@@ -198,13 +200,45 @@ describe('tour (GUI)', { skip: hasDisplay ? false : 'no display', timeout: 400_0
     await speaksAgain(0)
   })
 
-  it('leads through a typed command to its answer', async () => {
+  it('has the AI chosen first, and waits behind the settings opened for that', async () => {
     const spokenBefore = spoken()
     await click(app, button(t.start, '.tour'), 'start')
+    await atStep('model')
+    await checkLayout('.settings-open')
+    assert.deepEqual(await usable(), [vi.header.settings])
+    await speaksAgain(spokenBefore)
+    // The user of these tests has a key of Gemini: the guide names it, and they may go on without a change.
+    await guideSays(t.steps.model.cloud(PROVIDERS.gemini.name))
+    assert.ok(await focusIsIn('.tour-next'))
+    assert.equal(await app.evaluate(`!!${SKIP}`), false, 'nothing to skip')
+
+    // The lit button opens Settings on the AI tab, with the guide to a model on Cloud, and no tour over them.
+    await click(app, button(vi.header.settings, '.app-header'), 'settings')
+    await app.waitFor(
+      `${element("dialog[open] .settings-panels[data-tab='ai'] .model-guide")}?.getClientRects().length`,
+      'the AI tab with the guide to a model'
+    )
+    assert.equal(
+      await app.evaluate(`${element('dialog[open] .model-guide input[value=cloud]')}.checked`),
+      true,
+      'the guide on Cloud'
+    )
+    await delay(600) // longer than a step that is done waits to move on
+    assert.equal(await step(), null, 'nothing of the tour over the settings')
+
+    // The keys belong to Settings meanwhile: Escape closes them, not the tour, which goes on where it was.
+    const before = spoken()
+    await pressKey(app, 'Escape')
+    await app.waitFor(`!${element('dialog[open]')}`, 'the settings are closed')
+    await atStep('sample')
+    await speaksAgain(before)
+    assert.ok(await focusIsIn('.suggestion-chip'))
+  })
+
+  it('leads through a typed command to its answer', async () => {
     await atStep('sample')
     await checkLayout('.suggestion-chip')
     assert.deepEqual(await usable(), [SAMPLE])
-    await speaksAgain(spokenBefore)
 
     await click(app, element('.suggestion-chip'), 'the sample')
     await atStep('send')
@@ -245,8 +279,8 @@ describe('tour (GUI)', { skip: hasDisplay ? false : 'no display', timeout: 400_0
     const targets: Partial<Record<StepId, string>> = {
       wake: '.wake-setting',
       agenda: '.agenda-panel',
-      conversations: '.sidebar',
-      settings: `.nav-action[aria-haspopup='dialog']`
+      conversations: '.conversations-toggle',
+      settings: '.settings-open'
     }
     const path: (StepId | null)[] = []
     for (let id = await step(); id !== null; id = await step()) {
@@ -293,6 +327,14 @@ describe('tour (GUI)', { skip: hasDisplay ? false : 'no display', timeout: 400_0
       }
     await app.evaluate(`${NEXT}.focus()`)
     await pressKey(app, 'Enter')
+    await atStep('model')
+    // The lit button of Settings is within reach too; Next goes on without it.
+    assert.ok(await focusIsIn('.tour-next'))
+    await pressKey(app, 'Tab')
+    assert.ok(await focusIsIn('.settings-open'), 'Tab to the lit button')
+    await pressKey(app, 'Tab', { shift: true })
+    assert.ok(await focusIsIn('.tour-next'), 'and back')
+    await pressKey(app, 'Enter')
     await atStep('sample')
     assert.ok(await focusIsIn('.suggestion-chip'))
     await pressKey(app, 'Enter')
@@ -308,6 +350,7 @@ describe('tour (GUI)', { skip: hasDisplay ? false : 'no display', timeout: 400_0
 
   it('does not leave the microphone on', async () => {
     await replay()
+    await goOn()
     await goOn()
     await click(app, SKIP, 'skip')
     await atStep('mic')
@@ -371,7 +414,7 @@ describe('tour (GUI)', { skip: hasDisplay ? false : 'no display', timeout: 400_0
   it('ends where the settings are opened', async () => {
     await replay()
     while ((await step()) !== 'settings') await goOn()
-    await checkLayout(`.nav-action[aria-haspopup='dialog']`)
+    await checkLayout('.settings-open')
     assert.deepEqual(await usable(), [vi.header.settings])
     await click(app, button(vi.header.settings, '.app-header'), 'settings')
     await app.waitFor(element('dialog[open] .settings'), 'settings')
@@ -409,8 +452,9 @@ describe('tour (GUI)', { skip: hasDisplay ? false : 'no display', timeout: 400_0
         await atStep('answer')
       }
       const typed = width < 900
-      assert.deepEqual(path.slice(0, 3), [
+      assert.deepEqual(path.slice(0, 4), [
         'welcome',
+        'model',
         ...(typed ? ['write', 'answer'] : ['sample', 'mic'])
       ])
       assert.deepEqual(path.slice(-2), ['conversations', 'settings'])

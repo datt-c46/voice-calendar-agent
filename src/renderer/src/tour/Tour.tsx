@@ -5,6 +5,7 @@ import { MutedIcon, SpeakerIcon } from '../components/icons'
 import { useText } from '../hooks/useText'
 import { smoothly } from '../look/look'
 import { defaultTtsService } from '../services/tts/ttsService'
+import type { AnsweringModel } from '../utils/answeringModel'
 import type { ChatMessage } from '../utils/chatState'
 import { deviceSettings } from '../utils/deviceSettings'
 import { sayAsGuide } from './guideVoice'
@@ -24,8 +25,17 @@ interface TourProps {
   processing: boolean
   messages: readonly ChatMessage[]
   voice: VoiceControls
+  /** The language model that answers; null until it is known. */
+  model: AnsweringModel | null
+  /**
+   * Settings are open, opened from a step that leads there: the tour shows nothing and takes no key meanwhile, and goes
+   * on with the next step once they are closed.
+   */
+  paused: boolean
   /** Puts a text into the input bar. */
   onDraft: (text: string) => void
+  /** Tells which step is on screen, for what the button of Settings does there. */
+  onStep: (id: StepId) => void
   onEnd: () => void
 }
 
@@ -48,9 +58,12 @@ export function Tour({
   processing,
   messages,
   voice,
+  model,
+  paused,
   onDraft,
+  onStep,
   onEnd
-}: TourProps): React.JSX.Element {
+}: TourProps): React.JSX.Element | null {
   const texts = useText()
   const t = texts.tour
   const now: TourFacts = {
@@ -61,7 +74,9 @@ export function Tour({
     voice: voice.state,
     voiceError: voice.error,
     wakePhrase: voice.wakePhrase,
-    wakeEnabled: voice.wakeEnabled
+    wakeEnabled: voice.wakeEnabled,
+    model,
+    settingsOpen: paused
   }
   const [{ at, atStart, finished }, setProgress] = useState(() => ({
     at: stepAt(signedIn ? 'welcome' : 'signIn'),
@@ -73,6 +88,8 @@ export function Tour({
   const { text, example, aloud } = step.guidance(texts, now)
   const usable = step.usable === true || step.done !== undefined
   const done = step.done?.(now, atStart) === true
+  /** There is no need to do what the step asks: it is read and gone on from. */
+  const canGoOn = !step.done || step.canGoOn?.(now) === true
   const isLast = at === STEPS.length - 1
   const tourRef = useRef<HTMLDivElement>(null)
   const guideRef = useRef<HTMLDivElement>(null)
@@ -97,24 +114,29 @@ export function Tour({
   const moveOn = useEffectEvent(() => goOn(true))
   useEffect(() => {
     if (!done) return undefined
-    const timer = setTimeout(() => moveOn(), MOVE_ON_MS)
+    // Behind Settings there is nothing to see of it: the next step is ready once they are closed.
+    const timer = setTimeout(() => moveOn(), paused ? 0 : MOVE_ON_MS)
     return () => clearTimeout(timer)
-  }, [done, at])
+  }, [done, at, paused])
+
+  useEffect(() => onStep(step.id), [onStep, step.id])
 
   useLayoutEffect(() => {
+    if (paused) return undefined
     shownTarget(step.target)?.scrollIntoView({ block: 'nearest', behavior: smoothly() })
     return followTarget(tourRef.current!, guideRef.current!, step.target)
-  }, [step])
+  }, [step, paused])
 
   useEffect(() => {
-    if (muted || !aloud) return undefined
+    if (paused || muted || !aloud) return undefined
     const recording = step.id === 'signIn' ? signInVoice() : undefined
     return sayAsGuide(text, defaultTtsService, { recording })
-  }, [muted, aloud, text, step])
+  }, [paused, muted, aloud, text, step])
 
   // The focus goes to what is to be used now, and comes back when that was switched off for a moment.
   const focusedAt = useRef(-1)
   useEffect(() => {
+    if (paused) return
     const isLost = [document.body, guideRef.current].includes(
       document.activeElement as HTMLElement | null
     )
@@ -125,11 +147,11 @@ export function Tour({
     const field = controls.find((control) => control.matches('textarea'))
     const target = own ?? field ?? controls[0] ?? guideRef.current
     target?.focus({ preventScroll: true })
-  }, [at, step, text])
+  }, [at, step, text, paused])
 
   /** The keyboard reaches no more than the mouse does: the guide, and the lit part when it is to be used. */
   const onKey = useEffectEvent((event: KeyboardEvent) => {
-    if (event.isComposing) return
+    if (paused || event.isComposing) return
     const focused = document.activeElement as HTMLElement | null
     const lit = usable ? shownTarget(step.target) : null
     if (event.key === 'Escape') end()
@@ -158,6 +180,7 @@ export function Tour({
 
   const { title } = t.steps[step.id]
   const toFill = step.id === 'write' && !processing && draft.trim() === '' ? example : undefined
+  if (paused) return null
   return createPortal(
     <div
       ref={tourRef}
@@ -209,7 +232,7 @@ export function Tour({
               {t.later}
             </button>
           )}
-          {step.done && (
+          {!canGoOn && (
             <button type="button" className="link-btn tour-skip" onClick={() => goOn(false)}>
               {t.skipStep}
             </button>
@@ -223,7 +246,7 @@ export function Tour({
               {t.fill}
             </button>
           )}
-          {!step.done && step.id !== 'signIn' && (
+          {canGoOn && step.id !== 'signIn' && (
             <button
               type="button"
               className="btn btn-sm btn-primary tour-next"

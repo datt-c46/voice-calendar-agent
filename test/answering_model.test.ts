@@ -34,7 +34,7 @@ const local = (
   ...(memory ? { memory } : {})
 })
 
-const CLOUD = { kind: 'cloud', name: 'gemini-x' } as const
+const CLOUD = { kind: 'cloud', name: 'gemini-x', provider: 'gemini' } as const
 const READY = { kind: 'local', name: 'Qwen', state: 'ready' } as const
 
 describe('the model that answers', () => {

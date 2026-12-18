@@ -1,10 +1,12 @@
 import type { LlmKeysStatus } from '../../../shared/backend'
 import type { LocalLlmStatusDTO } from '../../../shared/ipc'
+import type { LlmProvider } from '../../../shared/llmProviders'
 import { keyOf, usesLlm } from './llmKeys'
 
 /** The language model that is asked what the built-in sentences do not cover. */
 export type AnsweringModel =
-  | { kind: 'cloud'; name: string }
+  /** `name`: the model; `provider`: the online service whose key asks it. */
+  | { kind: 'cloud'; name: string; provider: LlmProvider }
   | { kind: 'local'; name: string; state: 'ready' | 'loading' | 'no-runtime' }
   /** There is none: no key was saved, or the server does without. */
   | { kind: 'none' }
@@ -27,7 +29,7 @@ export function answeringModel(
   }
   if (keys === null) return null
   const key = usesLlm(keys) && keys.active !== null ? keyOf(keys, keys.active) : undefined
-  return key ? { kind: 'cloud', name: key.model } : { kind: 'none' }
+  return key ? { kind: 'cloud', name: key.model, provider: key.provider } : { kind: 'none' }
 }
 
 /** Another one answers from now on; the state of the one on this computer does not count. */

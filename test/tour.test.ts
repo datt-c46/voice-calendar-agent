@@ -8,6 +8,7 @@ import type { TTSState, TTSStatus } from '../src/renderer/src/services/tts/types
 import { sayAsGuide } from '../src/renderer/src/tour/guideVoice'
 import { litBox, placeGuide, type Box, type Size } from '../src/renderer/src/tour/place'
 import {
+  modelInUse,
   nextStep,
   stepAt,
   STEPS,
@@ -15,6 +16,7 @@ import {
   type StepId,
   type TourFacts
 } from '../src/renderer/src/tour/steps'
+import type { AnsweringModel } from '../src/renderer/src/utils/answeringModel'
 import { DEFAULT_DEVICE_SETTINGS } from '../src/renderer/src/utils/deviceSettings'
 import { en } from '../src/shared/i18n/en'
 import { vi, type Messages } from '../src/shared/i18n/vi'
@@ -31,31 +33,42 @@ const START: TourFacts = {
   voice: 'idle',
   voiceError: null,
   wakePhrase: DEFAULT_WAKE_PHRASES.vi,
-  wakeEnabled: false
+  wakeEnabled: false,
+  model: null,
+  settingsOpen: false
 }
+const CLOUD: AnsweringModel = { kind: 'cloud', name: 'gemini-2.5-flash', provider: 'gemini' }
+const LOCAL: AnsweringModel = { kind: 'local', name: 'Qwen3.5 4B', state: 'ready' }
 
 describe('the way through the tour', () => {
   const SAMPLE = '.suggestion-chip'
 
-  /** The steps of a user who does all that is asked for, but for what they skip. */
+  /**
+   * The steps of a user who does all that is asked for, but for what they skip; where there is no need to do it, they
+   * go on as after reading.
+   */
   function walk({
     draft = '',
     hidden = [],
-    skipped = []
+    skipped = [],
+    model = null
   }: {
     draft?: string
     hidden?: readonly string[]
     skipped?: readonly StepId[]
+    model?: AnsweringModel | null
   } = {}): StepId[] {
     const path: StepId[] = []
     const finished = new Set<StepId>()
     const isShown = (selector: string): boolean => !hidden.includes(selector)
-    let now: TourFacts = { ...START, draft }
+    let now: TourFacts = { ...START, draft, model }
     for (let at: number | null = stepAt('welcome'); at !== null;) {
-      const { id, done } = STEPS[at]
+      const { id, done, canGoOn } = STEPS[at]
       path.push(id)
-      if (!skipped.includes(id)) {
+      if (!skipped.includes(id) && canGoOn?.(now)) finished.add(id)
+      else if (!skipped.includes(id)) {
         const before = now
+        if (id === 'model') now = { ...now, settingsOpen: true }
         if (id === 'sample') now = { ...now, draft: vi.samples.items[0] }
         if (id === 'write' || id === 'send') now = { ...now, draft: '', answers: now.answers + 1 }
         if (id === 'mic') now = { ...now, voice: 'listening', answers: now.answers + 1 }
@@ -65,13 +78,16 @@ describe('the way through the tour', () => {
         finished.add(id)
       }
       at = nextStep(at, now, { finished, isShown })
+      // What was opened for a step is closed before the next one shows.
+      now = { ...now, settingsOpen: false }
     }
     return path
   }
 
-  it('leads from a sample to the answer, to the microphone and on to the settings', () => {
-    assert.deepEqual(walk(), [
+  it('leads from the choice of the AI to a sample, the answer, the microphone and on to the settings', () => {
+    const path: StepId[] = [
       'welcome',
+      'model',
       'sample',
       'send',
       'answer',
@@ -81,35 +97,65 @@ describe('the way through the tour', () => {
       'agenda',
       'conversations',
       'settings'
-    ])
+    ]
+    // Without a model the user goes to Settings for one; with one they may just go on.
+    for (const model of [null, { kind: 'none' } as const, CLOUD, LOCAL])
+      assert.deepEqual(walk({ model }), path, JSON.stringify(model))
+    assert.deepEqual(walk({ skipped: ['model'] }), path)
+  })
+
+  it('has the AI chosen in Settings, and waits behind them until they are closed', () => {
+    const { done, canGoOn, target, usable } = STEPS[stepAt('model')]
+    assert.deepEqual([target, usable], [['.settings-open'], true])
+    // Opening Settings is all it takes; behind them the next step is made ready, to be shown once they are closed.
+    assert.equal(done?.(START, START), false)
+    assert.equal(done?.({ ...START, settingsOpen: true }, START), true)
+    const isShown = (): boolean => true
+    const behind = { ...START, settingsOpen: true }
+    assert.equal(
+      nextStep(stepAt('model'), behind, { finished: new Set(['model']), isShown }),
+      stepAt('sample')
+    )
+    // To be skipped while there is no model, or not known yet; with one it is only read.
+    assert.deepEqual(
+      [null, { kind: 'none' } as const, CLOUD, LOCAL].map((model) =>
+        canGoOn?.({ ...START, model })
+      ),
+      [false, false, true, true]
+    )
   })
 
   it('has the sentence typed where a small window has no room for the samples', () => {
     const path = walk({ hidden: [SAMPLE] })
-    assert.deepEqual(path.slice(0, 4), ['welcome', 'write', 'answer', 'mic'])
+    assert.deepEqual(path.slice(0, 5), ['welcome', 'model', 'write', 'answer', 'mic'])
   })
 
   it('leaves out what is not on screen', () => {
     const path = walk({ hidden: ['.wake-setting:has(:enabled)', '.agenda-panel'] })
     assert.deepEqual(path.slice(-3), ['micOff', 'conversations', 'settings'])
-    // In a narrow window the list is behind its button.
-    assert.ok(walk({ hidden: ['.sidebar'] }).includes('conversations'))
+    // The list is behind its button in the header: without the button there is nothing to show.
+    assert.ok(!walk({ hidden: ['.conversations-toggle'] }).includes('conversations'))
+    // The AI is chosen with the same button as the last step's.
+    const withoutSettings = walk({ hidden: ['.settings-open'] })
+    assert.deepEqual(withoutSettings.slice(0, 2), ['welcome', 'sample'])
+    assert.deepEqual(withoutSettings.slice(-2), ['agenda', 'conversations'])
   })
 
   it('does not go on about what the user has skipped', () => {
-    assert.deepEqual(walk({ skipped: ['sample', 'mic'] }).slice(0, 4), [
+    assert.deepEqual(walk({ skipped: ['sample', 'mic'] }).slice(0, 5), [
       'welcome',
+      'model',
       'sample',
       'mic',
       'wake'
     ])
     // The text is still in the field, but to send it is what was skipped.
     const path = walk({ hidden: [SAMPLE], skipped: ['write'], draft: 'họp' })
-    assert.deepEqual(path.slice(0, 3), ['welcome', 'write', 'mic'])
+    assert.deepEqual(path.slice(0, 4), ['welcome', 'model', 'write', 'mic'])
   })
 
   it('goes on with a text that is in the field already', () => {
-    assert.deepEqual(walk({ draft: 'họp' }).slice(0, 3), ['welcome', 'send', 'answer'])
+    assert.deepEqual(walk({ draft: 'họp' }).slice(0, 4), ['welcome', 'model', 'send', 'answer'])
   })
 
   it('waits for the answer itself, not for the question on its way', () => {
@@ -204,6 +250,42 @@ describe('what the guide says', () => {
         [at('wake', t, { wakePhrase, wakeEnabled: true }), wakePhrase]
       ]
       for (const [{ text }, name] of named) assert.ok(text.includes(name), `${text} / ${name}`)
+    }
+  })
+
+  it('asks for the AI to be chosen in Settings, or says which one answers and where to change it', () => {
+    assert.deepEqual(at('model', vi), {
+      text: 'Trước hết, hãy chọn AI cho trợ lý. Bấm vào Cài đặt đang sáng.',
+      aloud: true
+    })
+    for (const t of LANGS) {
+      for (const model of [null, { kind: 'none' } as const])
+        assert.equal(at('model', t, { model }).text, t.tour.steps.model.text)
+      assert.ok(at('model', t).text.includes(t.header.settings), t.locale)
+      // The online service by the name people know, not its model; the SLM by its own name.
+      const cloud = at('model', t, { model: CLOUD })
+      const local = at('model', t, { model: LOCAL })
+      assert.equal(cloud.text, t.tour.steps.model.cloud('Gemini'))
+      assert.equal(local.text, t.tour.steps.model.local('Qwen3.5 4B'))
+      for (const { text, aloud } of [cloud, local]) {
+        assert.equal(aloud, true)
+        for (const name of [t.header.settings, t.settings.tabs.ai])
+          assert.ok(text.includes(name), `${text} / ${name}`)
+      }
+    }
+    assert.deepEqual(modelInUse({ model: { ...CLOUD, provider: 'openai' } }), {
+      kind: 'cloud',
+      name: 'OpenAI'
+    })
+    // Chosen, but Ollama is not running: it cannot answer, so the step sends the user to Settings and says why.
+    const stopped: TourFacts = { ...START, model: { ...LOCAL, state: 'no-runtime' } }
+    assert.equal(modelInUse(stopped), null)
+    assert.equal(STEPS[stepAt('model')].canGoOn?.(stopped), false)
+    for (const t of LANGS) {
+      const said = at('model', t, stopped)
+      assert.equal(said.text, t.tour.steps.model.noRuntime('Qwen3.5 4B'))
+      assert.equal(said.aloud, true)
+      assert.ok(said.text.includes('Ollama') && said.text.includes(t.header.settings), said.text)
     }
   })
 })

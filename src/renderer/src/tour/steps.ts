@@ -1,5 +1,7 @@
 import type { Messages } from '../../../shared/i18n'
+import { PROVIDERS } from '../../../shared/llmProviders'
 import type { VadState } from '../hooks/useVoiceActivity'
+import type { AnsweringModel } from '../utils/answeringModel'
 
 /** What the steps follow in the app. */
 export interface TourFacts {
@@ -16,6 +18,10 @@ export interface TourFacts {
   voiceError: string | null
   wakePhrase: string
   wakeEnabled: boolean
+  /** The language model that answers; null until it is known. */
+  model: AnsweringModel | null
+  /** Settings are open over the app, and the tour waits behind them. */
+  settingsOpen: boolean
 }
 
 export type StepId = keyof Messages['tour']['steps']
@@ -37,6 +43,8 @@ export interface Step {
   usable?: boolean
   /** What the user has to do for the next step; without it, they go on when they have read it. */
   done?: (now: TourFacts, atStart: TourFacts) => boolean
+  /** With `done`: when this is so, there is no need to do it, and they may go on as after reading. */
+  canGoOn?: (now: TourFacts) => boolean
   /** Left out when this is not so. */
   when?: (now: TourFacts, tour: TourSoFar) => boolean
   guidance: (t: Messages, now: TourFacts) => Guidance
@@ -63,6 +71,30 @@ export const isMicOff = ({ voice }: Pick<TourFacts, 'voice'>): boolean =>
 
 const aloud = (text: string): Guidance => ({ text, aloud: true })
 const silent = (text: string): Guidance => ({ text, aloud: false })
+
+/**
+ * The model that answers, by the name the user knows it by: the online service, or the SLM. null: none (yet), or the SLM
+ * that was chosen cannot answer, as Ollama is not running.
+ */
+export function modelInUse({
+  model
+}: Pick<TourFacts, 'model'>): { kind: 'cloud' | 'local'; name: string } | null {
+  if (model === null || model.kind === 'none') return null
+  if (model.kind === 'local' && model.state === 'no-runtime') return null
+  return model.kind === 'cloud'
+    ? { kind: 'cloud', name: PROVIDERS[model.provider].name }
+    : { kind: 'local', name: model.name }
+}
+
+function modelGuidance(t: Messages, now: TourFacts): Guidance {
+  const { text, cloud, local, noRuntime } = t.tour.steps.model
+  const { model } = now
+  // Chosen, but it cannot answer: Settings show why, and how to start Ollama or choose Cloud instead.
+  if (model?.kind === 'local' && model.state === 'no-runtime') return aloud(noRuntime(model.name))
+  const inUse = modelInUse(now)
+  if (inUse === null) return aloud(text)
+  return aloud(inUse.kind === 'cloud' ? cloud(inUse.name) : local(inUse.name))
+}
 
 function speakGuidance(t: Messages, now: TourFacts): Guidance {
   const { mic } = t.tour.steps
@@ -95,6 +127,16 @@ export const STEPS: readonly Step[] = [
     }
   },
   { id: 'welcome', guidance: (t) => aloud(t.tour.steps.welcome.text) },
+  {
+    // Its button opens Settings on the AI tab with the guide to a model (App.tsx); the tour waits behind them, and
+    // goes on with the next step once they are closed.
+    id: 'model',
+    target: ['.settings-open'],
+    usable: true,
+    done: ({ settingsOpen }) => settingsOpen,
+    canGoOn: (now) => modelInUse(now) !== null,
+    guidance: modelGuidance
+  },
   {
     id: 'sample',
     target: [SAMPLE],
@@ -156,12 +198,12 @@ export const STEPS: readonly Step[] = [
   },
   {
     id: 'conversations',
-    target: ['.sidebar', '.sidebar-toggle'],
+    target: ['.conversations-toggle'],
     guidance: (t) => aloud(t.tour.steps.conversations.text)
   },
   {
     id: 'settings',
-    target: [".nav-action[aria-haspopup='dialog']"],
+    target: ['.settings-open'],
     usable: true,
     guidance: (t) => aloud(t.tour.steps.settings.text)
   }
