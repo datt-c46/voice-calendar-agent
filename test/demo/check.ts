@@ -130,10 +130,6 @@ async function hold(
       ...(choice ? { choice } : {}),
       ...(last ? { conversationId: last.conversationId } : {})
     }
-    if (!choice) {
-      const { request } = await call<{ request: unknown }>('POST', '/agent/device-prompt', body)
-      if (request) wrong.push(`"${text}" needs a language model`)
-    }
     last = await call<Reply>('POST', '/agent/command', body)
     return last
   }
