@@ -18,11 +18,12 @@ import type {
   LlmKeyChange,
   LlmKeyCheck,
   LlmKeysStatus,
+  TtsFallback,
   UpdateEventInput
 } from './backend'
 import type { FeedbackDetails, FeedbackRequest } from './feedback'
 import type { LlmProvider } from './llmProviders'
-import type { LocalModelId } from './localModels'
+import type { LocalHardware, LocalModelId } from './localModels'
 import type { WakePhraseProblem } from './wakePhrase'
 
 export type { CalendarEventDTO, CalendarStatusDTO, PendingActionDTO } from './backend'
@@ -46,6 +47,7 @@ export const IPC = {
   removeLocalLlm: 'llm:remove',
   testLocalLlm: 'llm:test',
   keepLocalLlmReady: 'llm:keep-ready',
+  getLocalLlmHardware: 'llm:hardware',
   setPreferences: 'app:set-preferences',
   applyWindowSettings: 'app:window-settings',
   showWindow: 'app:show-window',
@@ -276,6 +278,8 @@ export interface PiperSynthesizeResult {
   sampleRate: number
   durationMs: number
   voiceId: string
+  /** Why Piper spoke instead of the chosen Gemini voice; absent: the chosen voice spoke. */
+  fallback?: TtsFallback
 }
 
 export interface PiperVoiceModelInfo {
@@ -329,6 +333,8 @@ export interface CalendarAgentAPI {
   testLocalLlm: (id: LocalModelId) => Promise<LocalLlmTestDTO>
   /** This model is read into memory now and stays there, any other one may go; null: all of them may. */
   keepLocalLlmReady: (id: LocalModelId | null) => Promise<void>
+  /** What this computer has for the models on it: read once per session; null where it could not be read. */
+  getLocalLlmHardware: () => Promise<LocalHardware>
   /** Language and wake phrase from now on. */
   setPreferences: (preferences: AppPreferences) => Promise<LocalSpeechStatusDTO>
   applyWindowSettings: (settings: WindowSettings) => Promise<WindowSettingsResult>

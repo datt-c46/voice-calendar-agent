@@ -7,7 +7,8 @@ import type {
   AgentCommandResponse,
   ChatLine,
   LlmKeysStatus,
-  TokenResponse
+  TokenResponse,
+  TtsFallback
 } from '../src/shared/backend'
 import { parseIpcError } from '../src/shared/errors'
 import { setLang } from '../src/shared/i18n'
@@ -26,11 +27,20 @@ import { ApiError } from '../src/main/backend/http'
 import { LoginError } from '../src/main/backend/login'
 import { MemorySessionStore } from '../src/main/backend/session-store'
 import type { LocalAnswer, LocalLlm } from '../src/main/llm/localLlm'
-import { DEFAULT_LOCAL_MODEL, localModelName } from '../src/shared/localModels'
+import { DEFAULT_LOCAL_MODEL, localModelName, type LocalHardware } from '../src/shared/localModels'
 import type { LocalSpeech } from '../src/main/speech/localSpeech'
 import { USER } from './helpers/fakeBackend'
 
 const CONVERSATION = '22222222-2222-4222-8222-222222222222'
+const HARDWARE: LocalHardware = {
+  platform: 'linux',
+  arch: 'x64',
+  totalRamBytes: 16 * 2 ** 30,
+  cpuThreads: 8,
+  gpu: { vendor: 'nvidia', name: 'GeForce RTX 3060', memoryBytes: 12 * 2 ** 30, unified: false },
+  freeDiskBytes: 100e9,
+  mustDownloadOllama: false
+}
 const MODEL = DEFAULT_LOCAL_MODEL
 const LOCAL_LLM: LocalLlmStatusDTO = {
   id: MODEL,
@@ -312,6 +322,9 @@ describe('IPC handlers', () => {
         giveWay: () => void timesGivenWay++,
         keepReady: async (wanted) => void calls.push(`llm.keepReady:${wanted}`)
       } satisfies LocalLlm,
+      hardware: {
+        check: async () => (calls.push('hardware.check'), HARDWARE)
+      },
       config: resolveBackendConfig({ VOICE_BACKEND_URL: 'http://backend.test:4000/', ...env }),
       signInWithGoogle: (signal) => googleSignIn(signal)
     })
@@ -436,6 +449,14 @@ describe('IPC handlers', () => {
         'llm.keepReady:null',
         'llm.keepReady:null'
       ])
+    })
+
+    it('tells what this computer has for it, signed in or not, from the one check', async () => {
+      calls.length = 0
+      assert.deepEqual(await handlers.getLocalLlmHardware(), HARDWARE)
+      await client.signOut()
+      assert.deepEqual(await handlers.getLocalLlmHardware(), HARDWARE)
+      assert.deepEqual(calls, ['hardware.check', 'hardware.check'])
     })
 
     it('can be downloaded without being signed in', async () => {
@@ -701,6 +722,13 @@ describe('IPC handlers', () => {
       throw new ApiError(503, 'LLM_KEY_REQUIRED', 'no key')
     }
     await assert.rejects(handlers.testLlmKey('openai'), /LLM_KEY_REQUIRED/)
+  })
+
+  it('changes no voice when a Gemini key comes or goes: Gemini reads only once it is chosen', async () => {
+    const key = 'x'.repeat(39)
+    await handlers.saveLlmKey({ provider: 'gemini', apiKey: key })
+    await handlers.removeLlmKey('gemini')
+    assert.deepEqual(calls, [`me.saveLlmKey:gemini:${key}`, 'me.removeLlmKey:gemini'])
   })
 
   it('reads the voices again after the key changed, because Gemini voices come with it', async () => {
@@ -1296,6 +1324,25 @@ describe('IPC handlers', () => {
         `tts.synthesize:${JSON.stringify({ text: 'Xin chào', lengthScale: 0.5 })}`,
         `tts.synthesize:${JSON.stringify({ text: 'Xin chào' })}`
       ])
+    })
+
+    it('piperSynthesize tells why Piper stood in for Gemini, only when the server says a reason it knows', async () => {
+      const synthesize = api.tts.synthesize
+      const spoken = async (fallback?: string): Promise<{ voiceId: string; fallback?: string }> => {
+        api.tts.synthesize = async (p) => {
+          const result = await synthesize(p)
+          return fallback === undefined ? result : { ...result, fallback: fallback as TtsFallback }
+        }
+        return handlers.piperSynthesize({ text: 'Xin chào' })
+      }
+      assert.equal((await spoken('quota')).fallback, 'quota')
+      assert.equal((await spoken('no-key')).fallback, 'no-key')
+      assert.equal(
+        'fallback' in (await spoken()),
+        false,
+        'the chosen voice spoke, or an older server'
+      )
+      assert.equal('fallback' in (await spoken('tired')), false, 'a reason the app cannot tell')
     })
 
     it('getPiperStatus is unavailable while signed out, available with voices when signed in', async () => {

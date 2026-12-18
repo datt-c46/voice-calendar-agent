@@ -423,6 +423,10 @@ export interface SttStatus {
   available: boolean
 }
 
+/** Why Piper spoke instead of the Gemini voice the user chose. */
+export const TTS_FALLBACKS = ['no-key', 'quota', 'refused', 'unavailable'] as const
+export type TtsFallback = (typeof TTS_FALLBACKS)[number]
+
 export interface SynthesizeJson {
   audioBase64: string
   mimeType: 'audio/wav'
@@ -430,6 +434,8 @@ export interface SynthesizeJson {
   durationMs: number
   voiceId: string
   provider: string
+  /** Piper stood in for the chosen Gemini voice; absent: the chosen voice spoke (older servers never send it). */
+  fallback?: TtsFallback
 }
 
 export interface TtsVoice {

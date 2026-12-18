@@ -28,6 +28,7 @@ const api: CalendarAgentAPI = {
   removeLocalLlm: (id) => ipcRenderer.invoke(IPC.removeLocalLlm, id),
   testLocalLlm: (id) => ipcRenderer.invoke(IPC.testLocalLlm, id),
   keepLocalLlmReady: (id) => ipcRenderer.invoke(IPC.keepLocalLlmReady, id),
+  getLocalLlmHardware: () => ipcRenderer.invoke(IPC.getLocalLlmHardware),
   setPreferences: (preferences) => ipcRenderer.invoke(IPC.setPreferences, preferences),
   applyWindowSettings: (settings) => ipcRenderer.invoke(IPC.applyWindowSettings, settings),
   showWindow: () => ipcRenderer.invoke(IPC.showWindow),

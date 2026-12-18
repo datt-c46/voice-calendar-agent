@@ -1,11 +1,12 @@
-import type {
-  AgentCommandInput,
-  CalendarEventDTO,
-  CalendarStatusDTO,
-  ConversationTitle,
-  DevicePromptInput,
-  TokenResponse,
-  TtsVoice
+import {
+  TTS_FALLBACKS,
+  type AgentCommandInput,
+  type CalendarEventDTO,
+  type CalendarStatusDTO,
+  type ConversationTitle,
+  type DevicePromptInput,
+  type TokenResponse,
+  type TtsVoice
 } from '../../shared/backend'
 import { describeError } from '../../shared/errors'
 import type { FeedbackDetails } from '../../shared/feedback'
@@ -30,6 +31,7 @@ import { isLocalModel, localModelName, type LocalModelId } from '../../shared/lo
 import type { BackendApi } from './api'
 import type { BackendClient } from './backend-client'
 import type { BackendConfig } from './config'
+import type { HardwareProbe } from '../llm/hardware'
 import type { LocalLlm } from '../llm/localLlm'
 import type { LocalSpeech } from '../speech/localSpeech'
 import { createErrorLog } from './errorLog'
@@ -78,6 +80,8 @@ export interface HandlerDeps {
   localSpeech: LocalSpeech
   /** The language model on this computer. */
   localLlm: LocalLlm
+  /** What this computer has for that model: RAM, graphics card, free disk. */
+  hardware: HardwareProbe
   desktop: Desktop
   now?: () => number
   log?: (message: string, error?: unknown) => void
@@ -400,6 +404,7 @@ export function createIpcHandlers(deps: HandlerDeps): IpcHandlers {
     testLocalLlm: (arg) =>
       guard(async () => deps.localLlm.test(localModelId(arg), text().localLlmTest)),
     keepLocalLlmReady: (arg) => deps.localLlm.keepReady(isLocalModel(arg) ? arg : null),
+    getLocalLlmHardware: () => deps.hardware.check(),
     applyWindowSettings: (arg) =>
       guard(async () => deps.desktop.applyWindowSettings(windowSettings(arg))),
     showWindow: () => guard(async () => deps.desktop.showWindow()),
@@ -652,12 +657,15 @@ export function createIpcHandlers(deps: HandlerDeps): IpcHandlers {
             ? { speakerId: speakerId as number }
             : {})
         })
+        // Only a reason this app can tell the user about.
+        const fallback = TTS_FALLBACKS.find((reason) => reason === r.fallback)
         return {
           audioBase64: r.audioBase64,
           mimeType: r.mimeType,
           sampleRate: r.sampleRate,
           durationMs: r.durationMs,
-          voiceId: r.voiceId
+          voiceId: r.voiceId,
+          ...(fallback ? { fallback } : {})
         }
       }),
 

@@ -4,6 +4,7 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/calendar.png?asset'
 
 import { promises as fs } from 'node:fs'
+import { homedir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { createBackendApi } from './backend/api'
 import { BackendClient } from './backend/backend-client'
@@ -15,6 +16,7 @@ import { text } from '../shared/i18n'
 import { createDesktop, MIN_WINDOW } from './desktop'
 import { loadEnvConfig } from './envConfig'
 import { registerBackendIpc } from './ipc/backendIpc'
+import { createHardwareProbe, fixedHardware, ollamaModelDirs } from './llm/hardware'
 import { createLocalLlm, ollamaUrl } from './llm/localLlm'
 import { createOllamaRuntime } from './llm/ollamaRuntime'
 import { isOwnPage } from './ownPage'
@@ -156,8 +158,9 @@ app.whenReady().then(async () => {
   const keywordModel = modelDir('kws-en-zh')
 
   // Ollama of the app's own, on a computer that has none: started now if it was downloaded before.
+  const ollamaDir = join(userData, 'ollama')
   const ollamaRuntime = createOllamaRuntime({
-    dir: join(userData, 'ollama'),
+    dir: ollamaDir,
     url: ollamaUrl(process.env),
     // A mirror, or a test that must never download the real one.
     downloadUrl: process.env['VOICE_CALENDAR_OLLAMA_DOWNLOAD_URL'] || undefined,
@@ -165,6 +168,25 @@ app.whenReady().then(async () => {
   })
   if (ollamaRuntime.installed()) void ollamaRuntime.start()
   app.on('will-quit', () => ollamaRuntime.stop())
+  const localLlm = createLocalLlm({
+    url: ollamaUrl(process.env),
+    runtime: ollamaRuntime,
+    log: (message, error) => console.warn(message, error ?? '')
+  })
+
+  // What this computer has for those models, read when first asked; a test may fix the answer.
+  const hardware = createHardwareProbe({
+    fixed: fixedHardware(process.env, (message) => console.warn(message)),
+    // Where the app's own Ollama keeps them (ollamaRuntime.ts).
+    modelsDir: join(ollamaDir, 'models'),
+    otherModelsDirs: ollamaModelDirs(process.env, homedir(), process.platform),
+    gpuInfo: () => app.getGPUInfo('basic'),
+    // Not while the app's own Ollama is on the disk: asking would start it, and nothing is fetched anyway.
+    mustDownloadOllama: async () =>
+      !ollamaRuntime.installed() &&
+      (await localLlm.status()).some(({ runtimeBytes }) => runtimeBytes !== undefined),
+    log: (message, error) => console.warn(message, error ?? '')
+  })
 
   registerBackendIpc(
     createIpcHandlers({
@@ -177,11 +199,8 @@ app.whenReady().then(async () => {
         spotter: new SherpaKeywordSpotter(keywordModel),
         keywordTokens: keywordTokens(keywordModel)
       }),
-      localLlm: createLocalLlm({
-        url: ollamaUrl(process.env),
-        runtime: ollamaRuntime,
-        log: (message, error) => console.warn(message, error ?? '')
-      }),
+      localLlm,
+      hardware,
       signInWithGoogle: (signal) =>
         signInWithGoogle({ client, openExternal: (url) => shell.openExternal(url), signal }),
       log: (message, error) => console.warn(message, error ?? '')

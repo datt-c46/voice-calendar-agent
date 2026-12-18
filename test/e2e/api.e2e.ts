@@ -5,10 +5,13 @@
  */
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import { createBackendApi } from '../../src/main/backend/api'
 import { BackendClient } from '../../src/main/backend/backend-client'
 import { resolveBackendConfig } from '../../src/main/backend/config'
+import { createHardwareProbe } from '../../src/main/llm/hardware'
 import { createLocalLlm } from '../../src/main/llm/localLlm'
 import { DEFAULT_LOCAL_MODEL } from '../../src/shared/localModels'
 import { createLocalSpeech } from '../../src/main/speech/localSpeech'
@@ -94,6 +97,8 @@ describe('voice-backend end-to-end (API)', { timeout: 180_000 }, () => {
         keywordTokens: keywordTokens('not-installed')
       }),
       localLlm: createLocalLlm({ url: ollama.url }),
+      // The computer the tests run on, checked as the app does it.
+      hardware: createHardwareProbe({ modelsDir: join(tmpdir(), 'vca-e2e-ollama', 'models') }),
       config: resolveBackendConfig({
         VOICE_BACKEND_URL: backend.url,
         VOICE_BACKEND_DEV_EMAIL: email
@@ -147,6 +152,16 @@ describe('voice-backend end-to-end (API)', { timeout: 180_000 }, () => {
       assert.equal((await ipcCall(() => handlers.getCalendarStatus())).code, 'UNAUTHORIZED')
     })
 
+    it('tells what this computer has for a model on it, without the server', async () => {
+      const hardware = await handlers.getLocalLlmHardware()
+      assert.equal(hardware.platform, process.platform)
+      assert.equal(hardware.arch, process.arch)
+      assert.ok((hardware.totalRamBytes ?? 0) > 0, 'RAM')
+      assert.ok((hardware.cpuThreads ?? 0) >= 1, 'threads')
+      assert.ok(hardware.freeDiskBytes === null || hardware.freeDiskBytes >= 0, 'disk')
+      assert.deepEqual(await handlers.getLocalLlmHardware(), hardware)
+    })
+
     it('Google sign-in sends the browser to Google with the backend callback, and can be cancelled', async () => {
       const status = await handlers.signInWithGoogle()
       assert.equal(status.error, 'SIGN_IN_CANCELLED')
@@ -158,7 +173,8 @@ describe('voice-backend end-to-end (API)', { timeout: 180_000 }, () => {
         google.searchParams.get('redirect_uri'),
         `${backend.apiUrl}/auth/google/callback`
       )
-      assert.equal(google.searchParams.get('code_challenge_method'), 'S256')
+      assert.equal(google.searchParams.has('code_challenge'), false)
+      assert.equal(google.searchParams.has('code_challenge_method'), false)
       assert.ok(google.searchParams.get('state'))
       assert.match(google.searchParams.get('scope') ?? '', /calendar/)
     })
