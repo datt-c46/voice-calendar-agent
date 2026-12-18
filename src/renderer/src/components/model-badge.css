@@ -114,6 +114,12 @@
     top: 54px;
   }
 }
+/* The buttons are on a row of their own there, under the name (main.css): the notice goes under them. */
+@media (max-width: 439px) {
+  .model-notice-place {
+    top: 84px;
+  }
+}
 
 /* The two models to choose from in the settings. */
 .engine-switch {

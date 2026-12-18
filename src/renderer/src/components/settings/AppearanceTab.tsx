@@ -45,6 +45,7 @@ export function AppearanceTab(): React.JSX.Element {
       <Section title={t.colours}>
         <ChoiceRow
           label={t.theme}
+          spot="theme"
           value={device.theme}
           options={THEMES.map((value) => ({ value, label: t.themes[value] }))}
           onChange={(theme) => saveDeviceSettings({ theme })}

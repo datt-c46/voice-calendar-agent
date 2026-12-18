@@ -5,8 +5,13 @@ import { setLang, text } from '../src/shared/i18n'
 import { openMicrophone } from '../src/renderer/src/utils/audioInput'
 import { AccountSettings, checkedSettings } from '../src/renderer/src/utils/accountSettings'
 import {
+  ANY_ACCOUNT,
+  claimLanguage,
   DEFAULT_DEVICE_SETTINGS,
   deviceSettings,
+  languageGoesTo,
+  languageIsFor,
+  languageSent,
   onDeviceSettingsChange,
   resetDeviceSettings,
   saveDeviceSettings
@@ -121,7 +126,66 @@ describe('settings of this machine', () => {
     stored.set('voice-calendar-wake-phrase', 'on')
     saveDeviceSettings({ speak: 'never', microphoneId: 'usb' })
     resetDeviceSettings()
-    assert.deepEqual(deviceSettings(), { ...DEFAULT_DEVICE_SETTINGS, tourSeen: true })
+    assert.deepEqual(deviceSettings(), {
+      ...DEFAULT_DEVICE_SETTINGS,
+      tourSeen: true,
+      languageChosen: true
+    })
+  })
+
+  it('ask for the language at the first start only, and keep one still to be saved with an account', () => {
+    assert.deepEqual(
+      [DEFAULT_DEVICE_SETTINGS.languageChosen, DEFAULT_DEVICE_SETTINGS.languageToAccount],
+      [false, null]
+    )
+    // Chosen while signed out: for whoever signs in next.
+    saveDeviceSettings({ languageChosen: true, languageToAccount: ANY_ACCOUNT })
+    assert.deepEqual([languageIsFor('a@example.com'), languageIsFor('b@example.com')], [true, true])
+    // Chosen while signed in: for that account only.
+    saveDeviceSettings({ languageToAccount: 'a@example.com' })
+    assert.deepEqual(
+      [languageIsFor('a@example.com'), languageIsFor('b@example.com')],
+      [true, false]
+    )
+    resetDeviceSettings()
+    assert.deepEqual(
+      [deviceSettings().languageChosen, deviceSettings().languageToAccount],
+      [true, 'a@example.com']
+    )
+    saveDeviceSettings({ languageToAccount: null })
+    assert.equal(languageIsFor('a@example.com'), false)
+    for (const damaged of ['"yes"', '1', 'null']) {
+      stored.set('voice-calendar-device', `{"languageChosen":${damaged}}`)
+      assert.equal(deviceSettings().languageChosen, false, damaged)
+    }
+    for (const damaged of ['1', 'true', '{}', `"${'x'.repeat(201)}"`]) {
+      stored.set('voice-calendar-device', `{"languageToAccount":${damaged}}`)
+      assert.equal(deviceSettings().languageToAccount, null, damaged)
+    }
+  })
+
+  it('send a language chosen in the picker to one account only, the one it was chosen for', () => {
+    const target = (): string | null => deviceSettings().languageToAccount
+    // Chosen while signed out: the first account to sign in takes it, also when the server cannot take it then.
+    saveDeviceSettings({ languageChosen: true, languageToAccount: ANY_ACCOUNT })
+    claimLanguage('a@example.com')
+    assert.equal(target(), 'a@example.com')
+    claimLanguage('b@example.com')
+    assert.equal(target(), 'a@example.com')
+    // Another account signs in before it went: that one keeps its own language, and the choice is given up.
+    assert.equal(languageGoesTo('b@example.com'), false)
+    assert.equal(target(), null)
+    // Its own account gets it, over the language it had; then there is nothing more to send.
+    saveDeviceSettings({ languageToAccount: 'a@example.com' })
+    assert.equal(languageGoesTo('a@example.com'), true)
+    assert.equal(target(), 'a@example.com')
+    languageSent('b@example.com')
+    assert.equal(target(), 'a@example.com')
+    languageSent('a@example.com')
+    assert.equal(target(), null)
+    // Nothing chosen: every account keeps its own.
+    claimLanguage('a@example.com')
+    assert.deepEqual([target(), languageGoesTo('a@example.com')], [null, false])
   })
 
   it('work where nothing can be stored', () => {

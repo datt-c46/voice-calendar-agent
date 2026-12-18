@@ -83,6 +83,7 @@ export const vi = {
     conversations: 'Danh sách cuộc trò chuyện',
     /** On the button of the list in a wide window; part of `conversations`, which screen readers say. */
     conversationsShort: 'Trò chuyện',
+    help: 'Trợ giúp',
     settings: 'Cài đặt',
     toLight: 'Chuyển sang giao diện sáng',
     toDark: 'Chuyển sang giao diện tối',
@@ -557,6 +558,315 @@ export const vi = {
       settings: {
         title: 'Cài đặt',
         text: 'Màu sắc, hình nền, giọng đọc và micro đều đổi được trong Cài đặt. Muốn xem lại hướng dẫn này, hãy vào mục Chung. Chúc bạn dùng vui!'
+      }
+    }
+  },
+  help: {
+    title: 'Trợ giúp',
+    about:
+      'Chọn 1 hướng dẫn: app tô sáng chỗ cần bấm và dẫn bạn làm từng bước, ngay trên lịch thật của bạn. Bấm Esc để thoát lúc nào cũng được.',
+    sections: {
+      start: 'Bắt đầu',
+      calendar: 'Đặt và xem lịch',
+      voice: 'Giọng nói',
+      chats: 'Trò chuyện',
+      settings: 'Cài đặt',
+      advanced: 'Nâng cao'
+    },
+    practice: {
+      send: 'Câu đã có trong ô. Hãy bấm Gửi hoặc nhấn Enter.',
+      waiting: 'Trợ lý đang trả lời…',
+      choose: 'Trợ lý hỏi bạn chọn 1 mục. Bấm vào mục đúng trong câu trả lời.',
+      confirmTitle: 'Xác nhận',
+      confirm: 'Trợ lý đọc lại và chờ bạn đồng ý rồi mới ghi. Bấm Xác nhận, hoặc nói “có”.',
+      failed: 'Lần này trợ lý chưa làm được. Bạn thử lại, hoặc bấm “Bỏ qua bước này”.'
+    },
+    guides: {
+      tour: {
+        name: 'Hướng dẫn cho người mới',
+        about: 'Đi 1 vòng qua các phần chính của app, khoảng 1 phút.'
+      },
+      model: {
+        name: 'Chọn AI cho trợ lý',
+        about: 'Cloud bằng API key miễn phí, hoặc Local chạy ngay trên máy.'
+      },
+      create: {
+        name: 'Đặt lịch bằng 1 câu',
+        about: 'Một câu có đủ việc, giờ, nơi, nhắc trước và màu.',
+        steps: {
+          say: {
+            title: 'Nói đủ ý trong 1 câu',
+            text: 'Bạn nói hoặc gõ 1 câu như nói với người thật: việc gì, lúc nào, ở đâu, nhắc trước bao lâu, màu gì. Hãy thử câu mẫu.',
+            example:
+              'Thêm lịch họp nhóm đồ án lúc 3 giờ chiều mai ở thư viện, nhắc trước 30 phút, màu đỏ'
+          },
+          answer: {
+            title: 'Trợ lý tách từng phần',
+            text: 'Trợ lý tách đúng tên, giờ, nơi, nhắc trước và màu, rồi ghi vào lịch. Nếu bạn nói bằng giọng, trợ lý đọc lại và chờ bạn nói “có” rồi mới ghi.'
+          },
+          agenda: {
+            title: 'Lịch mới ở đây',
+            text: 'Lịch vừa đặt hiện ở cột Lịch của bạn. Đây là lịch thật: không cần nữa thì nói “Giúp tôi xóa lịch họp nhóm đồ án”.'
+          }
+        }
+      },
+      missingTime: {
+        name: 'Khi chưa nói giờ',
+        about: 'Trợ lý không tự đoán mà hỏi lại, kèm các giờ còn trống.',
+        steps: {
+          say: {
+            title: 'Đặt lịch chưa có giờ',
+            text: 'Thử đặt 1 lịch mà chưa nói giờ.',
+            example: 'Đặt lịch gặp giảng viên hướng dẫn vào ngày mốt'
+          },
+          choose: {
+            title: 'Chọn 1 giờ',
+            text: 'Trợ lý hỏi mấy giờ và đưa các giờ còn trống. Hãy bấm 1 giờ. Lần sau bạn cũng có thể nói hoặc gõ giờ, ví dụ “9 giờ sáng”.'
+          },
+          answer: {
+            title: 'Đã đặt',
+            text: 'Lịch đã được đặt vào giờ bạn chọn. Trợ lý hiểu giờ theo việc: “7 giờ” của bữa tối là 7 giờ tối.'
+          }
+        }
+      },
+      ask: {
+        name: 'Xem lịch và giờ rảnh',
+        about: 'Hỏi ngày mai có gì, giờ nào còn trống.',
+        steps: {
+          day: {
+            title: 'Hỏi lịch của 1 ngày',
+            text: 'Hỏi trợ lý như hỏi thư ký.',
+            example: 'Ngày mai tôi có lịch gì?'
+          },
+          dayAnswer: {
+            title: 'Danh sách lịch',
+            text: 'Trợ lý kể các lịch của ngày đó theo giờ. Bạn cũng hỏi được “Ngày mai lịch đầu tiên là gì?”.'
+          },
+          free: {
+            title: 'Hỏi giờ rảnh',
+            text: 'Bây giờ hỏi xem 1 giờ cụ thể có rảnh không.',
+            example: '3 giờ chiều mai tôi có rảnh không?'
+          },
+          freeAnswer: {
+            title: 'Rảnh hay bận',
+            text: 'Trợ lý nói bạn rảnh, hoặc bận vì lịch nào. Hỏi cả buổi cũng được: “Sáng mốt tôi có rảnh không?”.'
+          }
+        }
+      },
+      change: {
+        name: 'Dời, đổi ý và xóa lịch',
+        about: 'Nói tắt về lịch vừa đặt, trợ lý hỏi lại trước khi đổi.',
+        steps: {
+          create: {
+            title: 'Đặt 1 lịch để thử',
+            text: 'Trước hết, đặt 1 lịch để thử dời và xóa.',
+            example: 'Đặt lịch cà phê với Nam lúc 8 giờ sáng ngày mốt'
+          },
+          move: {
+            title: 'Dời bằng câu nói tắt',
+            text: 'Không cần nhắc tên lịch: trợ lý nhớ bạn đang nói về lịch nào.',
+            example: 'thôi để 10 giờ đi'
+          },
+          confirmMove: {
+            title: 'Xác nhận',
+            text: 'Trợ lý đọc lại thay đổi và chờ bạn đồng ý. Hãy bấm Xác nhận, hoặc nói “có”. Đang dùng micro thì có thể nói luôn giờ khác, ví dụ “không phải, 11 giờ cơ”.'
+          },
+          remove: {
+            title: 'Đổi ý, không đặt nữa',
+            text: 'Giờ thử bỏ lịch này.',
+            example: 'thôi không đặt nữa'
+          },
+          confirmRemove: {
+            title: 'Xóa an toàn',
+            text: 'Trợ lý luôn hỏi lại trước khi xóa. Bấm Xác nhận để xóa, hoặc Hủy để giữ.'
+          },
+          done: {
+            title: 'Xong',
+            text: 'Lịch của bạn trở lại như cũ. Có nhiều lịch trùng tên thì trợ lý hỏi bạn muốn đổi hay xóa lịch nào.'
+          }
+        }
+      },
+      details: {
+        name: 'Xem và sửa chi tiết lịch',
+        about: 'Sửa tên, giờ, nơi, ghi chú, màu, nhắc trước bằng tay.',
+        steps: {
+          open: {
+            title: 'Bấm vào 1 lịch',
+            text: 'Bấm vào 1 lịch trong cột Lịch của bạn. Khung chi tiết sẽ mở ra: sửa tên, giờ, nơi, ghi chú, màu, nhắc trước, lặp lại, khách mời, rồi bấm Lưu thay đổi. Chưa có lịch nào thì hãy làm bài “Đặt lịch bằng 1 câu” trước.'
+          }
+        }
+      },
+      speak: {
+        name: 'Ra lệnh bằng giọng nói',
+        about: 'Bấm micro, nói, rồi tắt micro.'
+      },
+      wake: {
+        name: 'Gọi trợ lý không cần bấm',
+        about: 'Bật câu gọi, rồi chỉ cần gọi là trợ lý nghe.'
+      },
+      reader: {
+        name: 'Chọn giọng đọc',
+        about: 'Piper có sẵn, hoặc giọng Gemini bằng key của bạn; tốc độ, loa.',
+        steps: {
+          open: {
+            title: 'Mở Cài đặt, mục Âm thanh',
+            text: 'Bấm Cài đặt đang sáng. App mở mục Âm thanh: chọn Bộ đọc Piper hoặc Gemini, chọn giọng, tốc độ, loa, rồi bấm Nghe thử.'
+          }
+        }
+      },
+      microphone: {
+        name: 'Chọn và thử micro',
+        about: 'Chọn micro, lọc ồn, thử xem app có nghe rõ không.',
+        steps: {
+          open: {
+            title: 'Mở Cài đặt, mục Micro',
+            text: 'Bấm Cài đặt đang sáng. App mở mục Micro: chọn micro, rồi bấm Kiểm tra micro và nói vài câu để xem thanh âm lượng.'
+          }
+        }
+      },
+      conversations: {
+        name: 'Mở lại cuộc trò chuyện cũ',
+        about: 'Xem các cuộc trò chuyện trước và nói tiếp.',
+        steps: {
+          open: {
+            title: 'Bấm Trò chuyện',
+            text: 'Bấm nút đang sáng. Bảng hiện các cuộc trò chuyện trước, mỗi cuộc có tên và ngày. Bấm 1 cuộc để mở lại và nói tiếp, hoặc bấm Cuộc trò chuyện mới.'
+          }
+        }
+      },
+      google: {
+        name: 'Kết nối Google Calendar',
+        about: 'Để trợ lý đọc và ghi vào lịch Google của bạn.',
+        steps: {
+          open: {
+            title: 'Mở Cài đặt, mục Lịch',
+            text: 'Bấm Cài đặt đang sáng. App mở mục Lịch: bấm Kết nối Google và đồng ý trong trình duyệt. Ở đây bạn cũng chọn múi giờ và thời lượng mặc định của lịch.'
+          }
+        }
+      },
+      language: {
+        name: 'Đổi ngôn ngữ',
+        about: 'Tiếng Việt, tiếng Anh hoặc tiếng Trung.',
+        steps: {
+          open: {
+            title: 'Mở Cài đặt, mục Chung',
+            text: 'Bấm Cài đặt đang sáng. App mở mục Chung: chọn ngôn ngữ. Giao diện, câu gọi, câu trả lời và giọng đọc đổi theo.'
+          }
+        }
+      },
+      appearance: {
+        name: 'Đổi giao diện',
+        about: 'Sáng, tối, màu chủ đề, hình nền, cỡ chữ.',
+        steps: {
+          open: {
+            title: 'Mở Cài đặt, mục Giao diện',
+            text: 'Bấm Cài đặt đang sáng. App mở mục Giao diện: chọn sáng hoặc tối, màu chủ đề, hình nền, độ trong và cỡ chữ.'
+          }
+        }
+      },
+      feedback: {
+        name: 'Góp ý và báo lỗi',
+        about: 'Gửi góp ý hay báo lỗi cho nhóm phát triển.',
+        steps: {
+          open: {
+            title: 'Mở Cài đặt, mục Góp ý',
+            text: 'Bấm Cài đặt đang sáng. App mở mục Góp ý & báo lỗi: viết điều bạn muốn nói rồi bấm Gửi.'
+          }
+        }
+      },
+      many: {
+        name: 'Một câu, nhiều lịch',
+        about: 'Hai giờ trong 1 câu thành 2 lịch, rồi sửa cả hai cùng lúc.',
+        steps: {
+          say: {
+            title: 'Hai giờ trong 1 câu',
+            text: 'Nói 2 giờ trong cùng 1 câu.',
+            example:
+              'Thêm lịch nộp hồ sơ bảo hiểm vào ngày mai, lúc 10 giờ sáng và 3 giờ chiều, có thông báo luôn'
+          },
+          answer: {
+            title: 'Hai lịch',
+            text: 'Trợ lý tạo 2 lịch, mỗi giờ 1 lịch.'
+          },
+          both: {
+            title: 'Sửa cả hai',
+            text: 'Giờ nói “cả hai”: trợ lý hiểu là 2 lịch vừa tạo.',
+            example: 'cả hai nhắc trước 15 phút nhé'
+          },
+          bothAnswer: {
+            title: 'Đã sửa cả hai',
+            text: 'Cả 2 lịch đều nhắc trước 15 phút. Không cần nữa thì nói “Giúp tôi xóa lịch nộp hồ sơ bảo hiểm” rồi chọn cả hai.'
+          }
+        }
+      },
+      repeat: {
+        name: 'Lịch lặp lại',
+        about: 'Lịch hàng tuần, giới hạn số lần, đổi 1 buổi hay tất cả.',
+        steps: {
+          say: {
+            title: 'Lịch hàng tuần',
+            text: 'Nói các thứ trong tuần và giờ.',
+            example: 'Đặt lịch học tiếng Anh thứ 2, 4, 6 hàng tuần lúc 7 giờ tối'
+          },
+          limit: {
+            title: 'Giới hạn số lần',
+            text: 'Giờ cho lịch chỉ lặp 10 lần.',
+            example: 'cho lịch học tiếng Anh lặp 10 lần thôi'
+          },
+          confirm: {
+            title: 'Xác nhận',
+            text: 'Bấm Xác nhận, hoặc nói “có”.'
+          },
+          done: {
+            title: 'Đổi 1 buổi hay tất cả',
+            text: 'Khi bạn đổi hay xóa 1 lịch lặp, trợ lý hỏi đổi buổi này hay tất cả các buổi. Không cần nữa thì nói “Giúp tôi xóa lịch học tiếng Anh”.'
+          }
+        }
+      },
+      complete: {
+        name: 'Tạo 1 lịch đầy đủ qua nhiều lượt',
+        about:
+          'Đặt lịch trước, rồi nói thêm nơi, màu, nhắc trước, ghi chú; trợ lý ghép tất cả vào 1 lịch.',
+        steps: {
+          create: {
+            title: 'Bắt đầu bằng việc và giờ',
+            text: 'Không cần nói hết 1 lần. Bắt đầu bằng việc, giờ và 1 ghi chú.',
+            example:
+              'Đặt lịch gọi điện với khách hàng lúc 11 giờ sáng mai, ghi chú chuẩn bị báo giá'
+          },
+          place: {
+            title: 'Thêm nơi và màu',
+            text: 'Giờ nói thêm nơi và màu cho đúng lịch đó.',
+            example: 'đổi địa điểm gọi điện với khách hàng thành phòng họp A và gắn màu xanh lá'
+          },
+          confirmPlace: {
+            title: 'Xác nhận',
+            text: 'Trợ lý đọc lại các thay đổi. Bấm Xác nhận, hoặc nói “có”.'
+          },
+          remind: {
+            title: 'Thêm nhắc trước',
+            text: 'Bây giờ thêm thông báo trước giờ gọi.',
+            example: 'nhắc trước 15 phút cho lịch gọi điện với khách hàng'
+          },
+          confirmRemind: {
+            title: 'Xác nhận',
+            text: 'Bấm Xác nhận, hoặc nói “có”.'
+          },
+          note: {
+            title: 'Thêm ghi chú bằng câu tự nhiên',
+            text: 'Nói dài, nói vòng cũng được: trợ lý tìm đúng lịch và thêm vào sau ghi chú cũ, không đè lên.',
+            example:
+              'Cái lịch gọi điện với khách hàng ngày mai á bạn thêm vào mô tả giúp tôi là tôi cần phải mang theo điện thoại nữa'
+          },
+          confirmNote: {
+            title: 'Xác nhận',
+            text: 'Bấm Xác nhận, hoặc nói “có”.'
+          },
+          look: {
+            title: 'Một lịch đầy đủ',
+            text: 'Lịch này giờ đã có đủ giờ, nơi, màu, nhắc trước và 2 ghi chú. Bấm vào nó ở cột Lịch của bạn để xem. Với Google Calendar còn thêm được khách mời và Google Meet, ví dụ “mời thêm lan@example.com vào lịch gọi điện với khách hàng”.'
+          }
+        }
       }
     }
   },

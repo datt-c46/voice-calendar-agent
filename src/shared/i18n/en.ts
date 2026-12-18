@@ -75,6 +75,7 @@ export const en: Messages = {
     tools: 'Tools',
     conversations: 'List of conversations',
     conversationsShort: 'Conversations',
+    help: 'Help',
     settings: 'Settings',
     toLight: 'Switch to the light theme',
     toDark: 'Switch to the dark theme',
@@ -529,6 +530,315 @@ export const en: Messages = {
       settings: {
         title: 'Settings',
         text: 'Colours, backgrounds, voice and microphone can be changed in Settings. To see this tour again, open the tab General. Enjoy!'
+      }
+    }
+  },
+  help: {
+    title: 'Help',
+    about:
+      'Choose a guide: the app lights up what to click and takes you through it step by step, on your real calendar. Press Esc to leave at any time.',
+    sections: {
+      start: 'Getting started',
+      calendar: 'Making and checking events',
+      voice: 'Voice',
+      chats: 'Conversations',
+      settings: 'Settings',
+      advanced: 'Advanced'
+    },
+    practice: {
+      send: 'The sentence is in the box. Click Send or press Enter.',
+      waiting: 'The assistant is answering…',
+      choose: 'The assistant asks you to pick one. Click the right one in its answer.',
+      confirmTitle: 'Confirm',
+      confirm:
+        'The assistant reads it back and waits for your OK before it saves it. Click Confirm, or say “yes”.',
+      failed: 'That did not work this time. Try again, or click “Skip this step”.'
+    },
+    guides: {
+      tour: {
+        name: 'Tour for new users',
+        about: 'A one-minute walk through the main parts of the app.'
+      },
+      model: {
+        name: 'Choose the assistant’s AI',
+        about: 'Cloud with a free API key, or Local, right on this computer.'
+      },
+      create: {
+        name: 'An event in one sentence',
+        about: 'One sentence with what, when, where, a reminder and a colour.',
+        steps: {
+          say: {
+            title: 'Say it all in one sentence',
+            text: 'Say or type one sentence as you would to a person: what, when, where, how long before to remind you, which colour. Try the example.',
+            example:
+              'Schedule a project meeting tomorrow at 3pm at the library, remind me 30 minutes before, color it red'
+          },
+          answer: {
+            title: 'Each part in its place',
+            text: 'The assistant picks out the title, time, place, reminder and colour, and puts the event in your calendar. If you spoke, it reads it back first and waits for your “yes”.'
+          },
+          agenda: {
+            title: 'The new event is here',
+            text: 'The event shows under “Your calendar”. It is a real one: when you no longer need it, say “Delete the project meeting”.'
+          }
+        }
+      },
+      missingTime: {
+        name: 'Booking without a time',
+        about: 'The assistant does not guess: it asks you, and offers free times.',
+        steps: {
+          say: {
+            title: 'An event without a time',
+            text: 'Try to make an event without saying when.',
+            example: 'Book a dentist appointment the day after tomorrow'
+          },
+          choose: {
+            title: 'Pick a time',
+            text: 'The assistant asks when and offers the free times. Click one. Next time you can also say or type it, such as “9am”.'
+          },
+          answer: {
+            title: 'Done',
+            text: 'The event is booked at the time you picked. The assistant reads times from what is planned: “dinner at 7” means 7 in the evening.'
+          }
+        }
+      },
+      ask: {
+        name: 'Your events and free time',
+        about: 'Ask what is on tomorrow, or when you are free.',
+        steps: {
+          day: {
+            title: 'The events of a day',
+            text: 'Ask the assistant as you would ask a secretary.',
+            example: 'What do I have tomorrow?'
+          },
+          dayAnswer: {
+            title: 'The list of events',
+            text: 'The assistant lists that day’s events by time. You can also ask “What is my first event tomorrow?”.'
+          },
+          free: {
+            title: 'Ask if you are free',
+            text: 'Now ask if you are free at a certain time.',
+            example: 'Am I free tomorrow at 3pm?'
+          },
+          freeAnswer: {
+            title: 'Free or busy',
+            text: 'The assistant says you are free, or which event you have then. You can ask about a whole morning too: “Am I free on Friday morning?”'
+          }
+        }
+      },
+      change: {
+        name: 'Move, change your mind, delete',
+        about:
+          'Refer to the event you just made in a few words; the assistant checks with you before changing it.',
+        steps: {
+          create: {
+            title: 'An event to practise on',
+            text: 'First make an event to move and delete.',
+            example: 'Schedule coffee with Nam the day after tomorrow at 8am'
+          },
+          move: {
+            title: 'Move it in a few words',
+            text: 'No need to name it again: the assistant knows which event you mean.',
+            example: 'make it 10'
+          },
+          confirmMove: {
+            title: 'Confirm',
+            text: 'The assistant reads the change back and waits for you. Click Confirm, or say “yes”. Using the microphone? You can say another time instead, such as “no, 11am”.'
+          },
+          remove: {
+            title: 'Changed your mind',
+            text: 'Now cancel this event.',
+            example: 'cancel it'
+          },
+          confirmRemove: {
+            title: 'Deleting safely',
+            text: 'The assistant always asks before deleting. Click Confirm to delete it, or Cancel to keep it.'
+          },
+          done: {
+            title: 'Done',
+            text: 'Your calendar is as it was. When several events have the same name, the assistant asks which one you mean.'
+          }
+        }
+      },
+      details: {
+        name: 'See and edit the details',
+        about: 'Change the title, time, place, notes, colour, reminders by hand.',
+        steps: {
+          open: {
+            title: 'Click an event',
+            text: 'Click an event in “Your calendar”. Its details open: change the title, time, place, notes, colour, reminders, repeats or guests, then click Save changes. No events yet? Do “An event in one sentence” first.'
+          }
+        }
+      },
+      speak: {
+        name: 'Speak instead of typing',
+        about: 'Click the microphone, speak, then switch it off.'
+      },
+      wake: {
+        name: 'Call the assistant hands-free',
+        about: 'Turn on the wake phrase, then just say it and the assistant listens.'
+      },
+      reader: {
+        name: 'Choose the voice',
+        about: 'Piper (built in) or a Gemini voice with your own key; plus speed and speaker.',
+        steps: {
+          open: {
+            title: 'Settings, Sound',
+            text: 'Click Settings, the button that is lit. The Sound tab opens: choose the speech engine, Piper or Gemini, a voice, the speed and the speaker, then click Listen.'
+          }
+        }
+      },
+      microphone: {
+        name: 'Choose and test the microphone',
+        about: 'Pick a microphone and noise filter, and check that the app hears you.',
+        steps: {
+          open: {
+            title: 'Settings, Microphone',
+            text: 'Click Settings, the button that is lit. The Microphone tab opens: choose one, then click Test the microphone and speak to see the level move.'
+          }
+        }
+      },
+      conversations: {
+        name: 'Go back to a conversation',
+        about: 'See your earlier conversations and carry on.',
+        steps: {
+          open: {
+            title: 'Click Conversations',
+            text: 'Click the button that is lit. The panel lists your earlier conversations, each with a title and a date. Click one to open it and carry on, or click New conversation.'
+          }
+        }
+      },
+      google: {
+        name: 'Connect Google Calendar',
+        about: 'Let the assistant read and write your Google Calendar.',
+        steps: {
+          open: {
+            title: 'Settings, Calendar',
+            text: 'Click Settings, the button that is lit. The Calendar tab opens: click Connect Google and agree in the browser. Here you also set the time zone and how long events last by default.'
+          }
+        }
+      },
+      language: {
+        name: 'Change the language',
+        about: 'Vietnamese, English or Chinese.',
+        steps: {
+          open: {
+            title: 'Settings, General',
+            text: 'Click Settings, the button that is lit. The General tab opens: choose the language. The app, the wake phrase, the answers and the voice all switch to it.'
+          }
+        }
+      },
+      appearance: {
+        name: 'Change the look',
+        about: 'Light or dark, colours, background, text size.',
+        steps: {
+          open: {
+            title: 'Settings, Appearance',
+            text: 'Click Settings, the button that is lit. The Appearance tab opens: choose light or dark, a theme colour, a background, how see-through the boxes are and the text size.'
+          }
+        }
+      },
+      feedback: {
+        name: 'Ideas and bugs',
+        about: 'Send an idea or a bug report to the team.',
+        steps: {
+          open: {
+            title: 'Settings, Feedback',
+            text: 'Click Settings, the button that is lit. The Feedback & bugs tab opens: write what you want to tell us, then click Send.'
+          }
+        }
+      },
+      many: {
+        name: 'One sentence, several events',
+        about: 'Two times in one sentence make two events; then change both at once.',
+        steps: {
+          say: {
+            title: 'Two times in one sentence',
+            text: 'Say two times in the same sentence.',
+            example: 'Add a bank visit tomorrow at 10am and 3pm'
+          },
+          answer: {
+            title: 'Two events',
+            text: 'The assistant makes two events, one for each time.'
+          },
+          both: {
+            title: 'Change both',
+            text: 'Now say “both”: the assistant knows it means the two events just made.',
+            example: 'remind me 15 minutes before both'
+          },
+          bothAnswer: {
+            title: 'Both changed',
+            text: 'Both events now remind you 15 minutes before. When you no longer need them, say “Delete the bank visit” and choose both.'
+          }
+        }
+      },
+      repeat: {
+        name: 'Repeating events',
+        about: 'Weekly events, a set number of times, changing one or all.',
+        steps: {
+          say: {
+            title: 'A weekly event',
+            text: 'Say the days of the week and the time.',
+            example: 'Schedule English class every Monday, Wednesday and Friday at 7pm'
+          },
+          limit: {
+            title: 'Only 10 times',
+            text: 'Now have it repeat 10 times only.',
+            example: 'set English class to repeat 10 times'
+          },
+          confirm: {
+            title: 'Confirm',
+            text: 'Click Confirm, or say “yes”.'
+          },
+          done: {
+            title: 'One or all',
+            text: 'When you change or delete a repeating event, the assistant asks: this one or all of them? When you no longer need it, say “Delete English class”.'
+          }
+        }
+      },
+      complete: {
+        name: 'A complete event, bit by bit',
+        about:
+          'Make the event first, then add the place, colour, reminder and notes; the assistant puts it all into one event.',
+        steps: {
+          create: {
+            title: 'Start with what and when',
+            text: 'No need to say it all at once. Start with what, when and a note.',
+            example: 'Schedule a call with the client tomorrow at 11am, note: prepare the quote'
+          },
+          place: {
+            title: 'Add the place and colour',
+            text: 'Now add the place and a colour to that event.',
+            example: 'change the location to meeting room A and make it green'
+          },
+          confirmPlace: {
+            title: 'Confirm',
+            text: 'The assistant reads the changes back. Click Confirm, or say “yes”.'
+          },
+          remind: {
+            title: 'Add a reminder',
+            text: 'Now add a notification before the call.',
+            example: 'remind me 15 minutes before the call with the client'
+          },
+          confirmRemind: {
+            title: 'Confirm',
+            text: 'Click Confirm, or say “yes”.'
+          },
+          note: {
+            title: 'Add a note in your own words',
+            text: 'Long or roundabout is fine: the assistant finds the event and adds your note after the earlier ones, without replacing them.',
+            example:
+              'for the call with the client tomorrow, add to the description that I need to bring my phone'
+          },
+          confirmNote: {
+            title: 'Confirm',
+            text: 'Click Confirm, or say “yes”.'
+          },
+          look: {
+            title: 'A complete event',
+            text: 'The event now has its time, place, colour, reminder and two notes. Click it in “Your calendar” to see it. With Google Calendar you can add guests and Google Meet too, such as “invite lan@example.com to the call with the client”.'
+          }
+        }
       }
     }
   },

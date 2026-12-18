@@ -140,6 +140,7 @@ function EngineRow({
 
   return (
     <ChoiceRow
+      spot="reader"
       label={t.label}
       hint={hint()}
       value={chosen}

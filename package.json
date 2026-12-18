@@ -23,6 +23,7 @@
     "build:linux": "npm run build && electron-builder --linux deb --publish never",
     "stt:model": "node scripts/download-stt-model.mjs",
     "demo:check": "tsx test/demo/check.ts",
+    "help:check": "tsx test/demo/help.ts",
     "test:e2e": "tsx --test --test-concurrency=1 \"test/e2e/*.e2e.ts\"",
     "ui:shots": "tsx test/e2e/screenshots.ts"
   },

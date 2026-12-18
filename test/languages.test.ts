@@ -6,8 +6,10 @@ import { splitIntoSentences } from '../src/renderer/src/services/tts/sentenceSpl
 import { formatEventDate, formatEventTime } from '../src/renderer/src/utils/eventFormat'
 import { intentLabel } from '../src/renderer/src/utils/intentLabel'
 import {
+  languageOfSystem,
   onWakePhraseChange,
   savedLanguage,
+  storedLanguage,
   saveLanguage,
   saveWakePhrase,
   wakePhraseOf
@@ -151,6 +153,23 @@ describe('saved preferences', () => {
     assert.equal(getLang(), 'zh')
     stored.set('voice-calendar-language', 'klingon')
     assert.equal(savedLanguage(), 'vi')
+  })
+
+  it('tell a language never chosen from Vietnamese chosen', () => {
+    assert.equal(storedLanguage(), null)
+    saveLanguage('vi')
+    assert.equal(storedLanguage(), 'vi')
+    stored.set('voice-calendar-language', 'fr')
+    assert.equal(storedLanguage(), null)
+  })
+
+  it('offer the language of the computer first, when the app speaks it', () => {
+    assert.equal(languageOfSystem(['en-US', 'vi']), 'en')
+    assert.equal(languageOfSystem(['fr-FR', 'zh-Hans-CN', 'en']), 'zh')
+    assert.equal(languageOfSystem(['VI-vn']), 'vi')
+    assert.equal(languageOfSystem(['zh_TW']), 'zh')
+    for (const none of [[], ['fr', 'de-DE'], [''], ['english']])
+      assert.equal(languageOfSystem(none), null, JSON.stringify(none))
   })
 
   it('keep one wake phrase per language', () => {

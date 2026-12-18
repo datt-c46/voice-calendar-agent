@@ -60,6 +60,46 @@ export interface DeviceSettings extends WindowSettings {
   folded: readonly SidePanel[]
   /** The user has been through the tour for new users, or has closed it. */
   tourSeen: boolean
+  /** The language has been chosen in the picker of the first start. */
+  languageChosen: boolean
+  /**
+   * That choice is still to be saved with an account, where it wins over the language saved before: the account signed
+   * in when it was made, or `ANY_ACCOUNT` (made while signed out): the next one to sign in. null: nothing to save.
+   */
+  languageToAccount: string | null
+}
+
+/** `languageToAccount` of a language chosen while signed out: it goes to whoever signs in next. */
+export const ANY_ACCOUNT = '*'
+
+/** A language chosen in the picker of the first start is still to be saved with this account. */
+export function languageIsFor(account: string): boolean {
+  const target = deviceSettings().languageToAccount
+  return target === account || target === ANY_ACCOUNT
+}
+
+/**
+ * At a sign-in: a language chosen while signed out is for this account from now on, the first to sign in after it. So
+ * it is sent again at its next sign-in if the server cannot take it now, and never to another account.
+ */
+export function claimLanguage(account: string): void {
+  if (deviceSettings().languageToAccount === ANY_ACCOUNT)
+    saveDeviceSettings({ languageToAccount: account })
+}
+
+/**
+ * Once the settings of the account signed in are in: true when the language chosen here goes to it, over its own; else
+ * the account's own is used, and a choice still meant for another account is given up.
+ */
+export function languageGoesTo(account: string): boolean {
+  if (languageIsFor(account)) return true
+  if (deviceSettings().languageToAccount !== null) saveDeviceSettings({ languageToAccount: null })
+  return false
+}
+
+/** The account took the language: nothing more to send, unless it was chosen again meanwhile, for another one. */
+export function languageSent(account: string): void {
+  if (languageIsFor(account)) saveDeviceSettings({ languageToAccount: null })
 }
 
 export const DEFAULT_DEVICE_SETTINGS: Readonly<DeviceSettings> = {
@@ -93,7 +133,9 @@ export const DEFAULT_DEVICE_SETTINGS: Readonly<DeviceSettings> = {
   localLlm: false,
   localModel: DEFAULT_LOCAL_MODEL,
   folded: [],
-  tourSeen: false
+  tourSeen: false,
+  languageChosen: false,
+  languageToAccount: null
 }
 
 const oneOf =
@@ -140,7 +182,9 @@ const VALID: { [K in keyof DeviceSettings]: (value: unknown) => boolean } = {
   localLlm: isBoolean,
   localModel: isLocalModel,
   folded: (value) => Array.isArray(value) && value.every(oneOf(SIDE_PANELS)),
-  tourSeen: isBoolean
+  tourSeen: isBoolean,
+  languageChosen: isBoolean,
+  languageToAccount: (value) => value === null || isId(value)
 }
 
 const KEY = 'voice-calendar-device'
@@ -218,6 +262,11 @@ export function resetLook(): void {
 }
 
 export function resetDeviceSettings(): void {
-  // Whoever can reset them is past the tour.
-  saveDeviceSettings({ ...DEFAULT_DEVICE_SETTINGS, tourSeen: true })
+  // Whoever can reset them is past the tour and has chosen a language; one still to be saved with the account stays so.
+  saveDeviceSettings({
+    ...DEFAULT_DEVICE_SETTINGS,
+    tourSeen: true,
+    languageChosen: true,
+    languageToAccount: deviceSettings().languageToAccount
+  })
 }

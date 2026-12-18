@@ -11,14 +11,18 @@ import { deviceSettings } from '../utils/deviceSettings'
 import { sayAsGuide } from './guideVoice'
 import { signInVoice } from './signInVoice'
 import { followTarget, isShown, shownTarget } from './spotlight'
-import { isMicOff, nextStep, stepAt, STEPS, type StepId, type TourFacts } from './steps'
+import { firstStep, isMicOff, nextStep, type Guide, type Step, type TourFacts } from './steps'
 import './tour.css'
 
 /** So that the user sees what their click did before the light moves on. */
 const MOVE_ON_MS = 450
 const CONTROLS = 'button, input, textarea, select, a[href], summary'
+/** Their own parts (day, month, hour…) take Tab, as everywhere. */
+const PARTED_FIELDS = 'input[type="datetime-local"], input[type="date"], input[type="time"]'
 
 interface TourProps {
+  /** The tour for new users, or a guide of Help. */
+  guide: Guide
   signedIn: boolean
   signingIn: boolean
   draft: string
@@ -29,21 +33,26 @@ interface TourProps {
   model: AnsweringModel | null
   /**
    * Settings are open, opened from a step that leads there: the tour shows nothing and takes no key meanwhile, and goes
-   * on with the next step once they are closed.
+   * on with the next step once they are closed. So with the panel of the conversations and the details of an event.
    */
-  paused: boolean
+  settingsOpen: boolean
+  conversationsOpen: boolean
+  editorOpen: boolean
   /** Puts a text into the input bar. */
   onDraft: (text: string) => void
   /** Tells which step is on screen, for what the button of Settings does there. */
-  onStep: (id: StepId) => void
+  onStep: (step: Step) => void
   onEnd: () => void
 }
 
+/** What Tab can reach in it: not what is hidden, as the events of the calendar's column while it is folded. */
 const controlsIn = (element: Element | null): HTMLElement[] =>
   element
     ? [element, ...element.querySelectorAll(CONTROLS)].filter(
         (one): one is HTMLElement =>
-          one instanceof HTMLElement && one.matches(`:is(${CONTROLS}):enabled, a[href], summary`)
+          one instanceof HTMLElement &&
+          one.matches(`:is(${CONTROLS}):enabled, a[href], summary`) &&
+          one.checkVisibility({ visibilityProperty: true, contentVisibilityAuto: true })
       )
     : []
 
@@ -52,6 +61,7 @@ const controlsIn = (element: Element | null): HTMLElement[] =>
  * it says what to do there, also aloud. The user does it for real; only the lit part takes clicks.
  */
 export function Tour({
+  guide,
   signedIn,
   signingIn,
   draft,
@@ -59,45 +69,65 @@ export function Tour({
   messages,
   voice,
   model,
-  paused,
+  settingsOpen,
+  conversationsOpen,
+  editorOpen,
   onDraft,
   onStep,
   onEnd
 }: TourProps): React.JSX.Element | null {
   const texts = useText()
   const t = texts.tour
+  const lastAnswer = messages.findLast(({ sender }) => sender === 'assistant')
   const now: TourFacts = {
     signingIn,
     draft,
     processing,
     answers: messages.filter(({ sender }) => sender === 'assistant').length,
+    sent: messages.filter(({ sender }) => sender === 'user').length,
     voice: voice.state,
     voiceError: voice.error,
     wakePhrase: voice.wakePhrase,
     wakeEnabled: voice.wakeEnabled,
     model,
-    settingsOpen: paused
+    settingsOpen,
+    conversationsOpen,
+    editorOpen,
+    awaitingReply:
+      lastAnswer !== undefined &&
+      ((lastAnswer.choices?.length ?? 0) > 0 ||
+        (lastAnswer.pendingActionId !== undefined && !lastAnswer.actionResolved)),
+    choosing: (lastAnswer?.choices?.length ?? 0) > 0,
+    // A notice of the app has no kind: after a command, it says that it could not be sent.
+    failed:
+      lastAnswer !== undefined &&
+      (lastAnswer.kind === undefined ||
+        lastAnswer.kind === 'problem' ||
+        lastAnswer.kind === 'attention')
   }
+  const paused = settingsOpen || conversationsOpen || editorOpen
+  const steps = guide.steps
   const [{ at, atStart, finished }, setProgress] = useState(() => ({
-    at: stepAt(signedIn ? 'welcome' : 'signIn'),
+    at: firstStep(steps, signedIn, now, { finished: new Set(), isShown }),
     atStart: now,
-    finished: new Set<StepId>() as ReadonlySet<StepId>
+    finished: new Set<string>() as ReadonlySet<string>
   }))
   const [muted, setMuted] = useState(() => deviceSettings().speak === 'never')
-  const step = STEPS[at]
-  const { text, example, aloud } = step.guidance(texts, now)
+  const step = steps[at]
+  const { title, text, example, aloud } = step.guidance(texts, now, atStart)
   const usable = step.usable === true || step.done !== undefined
   const done = step.done?.(now, atStart) === true
   /** There is no need to do what the step asks: it is read and gone on from. */
   const canGoOn = !step.done || step.canGoOn?.(now) === true
-  const isLast = at === STEPS.length - 1
+  const isLast =
+    nextStep(steps, at, now, { finished: new Set(finished).add(step.id), isShown }) === null
   const tourRef = useRef<HTMLDivElement>(null)
   const guideRef = useRef<HTMLDivElement>(null)
   const id = useId()
 
   /** The tour has switched the microphone on: it does not stay on behind the user's back. */
   function closeMicrophone(): void {
-    if ((step.id === 'mic' || step.id === 'micOff') && !isMicOff(now)) voice.stop()
+    if (step.usesMicrophone && !isMicOff(now)) voice.stop()
   }
   function end(): void {
     closeMicrophone()
@@ -106,7 +136,7 @@ export function Tour({
   function goOn(wasDone: boolean): void {
     if (!wasDone) closeMicrophone()
     const nowFinished = wasDone ? new Set(finished).add(step.id) : finished
-    const next = nextStep(at, now, { finished: nowFinished, isShown })
+    const next = nextStep(steps, at, now, { finished: nowFinished, isShown })
     if (next === null) end()
     else setProgress({ at: next, atStart: now, finished: nowFinished })
   }
@@ -119,7 +149,7 @@ export function Tour({
     return () => clearTimeout(timer)
   }, [done, at, paused])
 
-  useEffect(() => onStep(step.id), [onStep, step.id])
+  useEffect(() => onStep(step), [onStep, step])
 
   useLayoutEffect(() => {
     if (paused) return undefined
@@ -155,6 +185,8 @@ export function Tour({
     const focused = document.activeElement as HTMLElement | null
     const lit = usable ? shownTarget(step.target) : null
     if (event.key === 'Escape') end()
+    else if (event.key === 'Tab' && lit?.contains(focused) && focused?.matches(PARTED_FIELDS))
+      return
     else if (event.key === 'Tab') {
       const stops = [...controlsIn(lit), ...controlsIn(guideRef.current)]
       const from = focused ? stops.indexOf(focused) : -1
@@ -178,13 +210,13 @@ export function Tour({
     return () => document.removeEventListener('keydown', listen, { capture: true })
   }, [])
 
-  const { title } = t.steps[step.id]
-  const toFill = step.id === 'write' && !processing && draft.trim() === '' ? example : undefined
+  const toFill = step.fill && !processing && draft.trim() === '' ? example : undefined
   if (paused) return null
   return createPortal(
     <div
       ref={tourRef}
       className="tour"
+      data-guide={guide.id}
       data-step={step.id}
       {...(usable ? { 'data-usable': '' } : {})}
     >
@@ -225,9 +257,9 @@ export function Tour({
         </div>
         <footer className="tour-foot">
           <span className="tour-progress" aria-hidden="true">
-            <i style={{ width: `${(100 * at) / (STEPS.length - 1)}%` }} />
+            <i style={{ width: `${(100 * at) / Math.max(steps.length - 1, 1)}%` }} />
           </span>
-          {step.id === 'welcome' && (
+          {step.later && (
             <button type="button" className="btn btn-sm" onClick={end}>
               {t.later}
             </button>
@@ -246,13 +278,13 @@ export function Tour({
               {t.fill}
             </button>
           )}
-          {canGoOn && step.id !== 'signIn' && (
+          {canGoOn && !step.noNext && (
             <button
               type="button"
               className="btn btn-sm btn-primary tour-next"
               onClick={() => goOn(true)}
             >
-              {step.id === 'welcome' ? t.start : isLast ? t.finish : t.next}
+              {step.later ? t.start : isLast ? t.finish : t.next}
             </button>
           )}
         </footer>

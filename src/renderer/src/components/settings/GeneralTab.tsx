@@ -28,6 +28,7 @@ export function GeneralTab({
         <Section>
           <SelectRow
             label={t.language}
+            spot="language"
             hint={t.languageHint}
             error={account.errors.language}
             value={isLang(account.value.language) ? account.value.language : shown}

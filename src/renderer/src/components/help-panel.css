@@ -1,0 +1,84 @@
+/* Help (HelpPanel.tsx): the guides by section, each a button that starts it. */
+.workspace-dialog.help-panel {
+  width: min(720px, calc(100% - 28px));
+}
+
+.help-about {
+  margin-bottom: 16px;
+  color: var(--text-soft);
+}
+
+.help-section + .help-section {
+  margin-top: 18px;
+}
+
+.help-section h3 {
+  margin-bottom: 8px;
+  color: var(--text-soft);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.help-guides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.help-guide {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  height: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  text-align: start;
+  cursor: pointer;
+}
+
+.help-guide:hover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.help-guide-name {
+  font-weight: 700;
+}
+
+.help-guide-about {
+  color: var(--text-soft);
+  font-size: 13px;
+}
+
+@media (max-width: 559px) {
+  .help-guides {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* A row of Settings that a guide of Help opened them at (SettingsDialog `spot`). */
+.settings-row.is-spotted {
+  border-radius: var(--radius-sm);
+  animation: help-spot 1.2s ease-in-out 3;
+}
+
+@keyframes help-spot {
+  50% {
+    box-shadow: 0 0 0 3px var(--focus);
+    background: var(--primary-soft);
+  }
+}
+
+/* Without motion (asked for by the system, or switched off in Appearance: look.ts), it stays lit instead. */
+[data-motion='off'] .settings-row.is-spotted {
+  box-shadow: 0 0 0 3px var(--focus);
+  background: var(--primary-soft);
+}

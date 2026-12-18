@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import type {
   AgentChoiceDTO,
   CalendarEventDTO,
+  Lang,
   UpdateEventInput,
   UserSettings
 } from '../../shared/backend'
@@ -14,11 +15,14 @@ import { CommandSuggestions } from './components/CommandSuggestions'
 import { ConversationPanel } from './components/ConversationPanel'
 import { EventEditor } from './components/EventEditor'
 import { Header } from './components/Header'
+import { HelpPanel } from './components/HelpPanel'
+import { LanguagePicker } from './components/LanguagePicker'
 import { ModelBadge } from './components/ModelBadge'
 import { VoiceWorkspace } from './components/VoiceWorkspace'
 import { SettingsDialog } from './components/settings/SettingsDialog'
 import type { SettingsTab } from './components/settings/TabIcon'
-import type { StepId } from './tour/steps'
+import { GUIDES, type GuideId } from './tour/guides'
+import { TOUR, type Step } from './tour/steps'
 import { Tour } from './tour/Tour'
 import { useTour } from './tour/useTour'
 import { AgentExecutionResult } from './hooks/useVoiceActivity'
@@ -41,7 +45,16 @@ import { readMessages } from './utils/conversations'
 import { canChat } from './utils/answeringModel'
 import { changesCalendar } from './utils/messageKind'
 import { saveLanguage } from './utils/preferences'
-import { deviceSettings, saveDeviceSettings } from './utils/deviceSettings'
+import {
+  ANY_ACCOUNT,
+  claimLanguage,
+  deviceSettings,
+  languageGoesTo,
+  languageIsFor,
+  languageSent,
+  saveDeviceSettings
+} from './utils/deviceSettings'
+import { languagePatch, readVoices } from './utils/voices'
 import { useAgenda } from './hooks/useAgenda'
 import { useAnsweringModel } from './hooks/useAnsweringModel'
 import { useConversations } from './hooks/useConversations'
@@ -120,6 +133,25 @@ export function App(): React.JSX.Element {
   const accountRef = useRef<string | null>(null)
   /** Settles once the language of the signed-in account is in use. */
   const languageRef = useRef(Promise.resolve())
+  /**
+   * A language chosen in the picker of the first start goes to the account it was chosen for (signed in then, or next),
+   * over the one saved there before: it is the user's latest choice. It is sent again at that account's next sign-in
+   * when the server could not take it. As in Settings, a saved voice that does not speak it gives way.
+   */
+  const languageToAccount = useCallback(
+    async (account: string | null, known?: UserSettings): Promise<void> => {
+      if (account === null || accountRef.current !== account || !languageIsFor(account)) return
+      const language = getLang()
+      const [{ ttsVoiceId }, voices] = await Promise.all([
+        known ?? window.api.getUserSettings(),
+        readVoices().catch(() => null)
+      ])
+      if (accountRef.current !== account) return
+      await window.api.updateUserSettings(languagePatch(language, ttsVoiceId, voices))
+      languageSent(account)
+    },
+    []
+  )
   /** Goes up when another conversation comes on screen: what is still awaited then belongs to the one before. */
   const threadVersion = useRef(0)
   /** `thread` as it is now, for what runs between two renders. */
@@ -133,10 +165,15 @@ export function App(): React.JSX.Element {
   const [calendar, setCalendar] = useState<CalendarStatusDTO | null>(null)
   const [signingIn, setSigningIn] = useState(false)
   const tour = useTour()
-  /** Where the tour is, for what the button of Settings does there. */
-  const tourStep = useRef<StepId | null>(null)
-  const tellTourStep = useCallback((id: StepId): void => {
-    tourStep.current = id
+  /** The guide of Help that runs, and how many were started: each start begins at its first step. */
+  const [help, setHelp] = useState<{ guide: GuideId; run: number } | null>(null)
+  const [helpOpen, setHelpOpen] = useState(false)
+  /** What Settings opened from a guide show: the guide to a model, or a row to look at first. */
+  const [guided, setGuided] = useState<{ aiGuide: boolean; spot?: string }>({ aiGuide: false })
+  /** Where the tour or the guide is, for what the button of Settings does there. */
+  const tourStep = useRef<Step | null>(null)
+  const tellTourStep = useCallback((step: Step): void => {
+    tourStep.current = step
   }, [])
   const [isProcessing, setIsProcessing] = useState(false)
   // Connecting or disconnecting Google puts another calendar behind the same account.
@@ -147,7 +184,9 @@ export function App(): React.JSX.Element {
   useReminders(agenda.events)
   const conversations = useConversations(auth?.isAuthenticated ? auth.userEmail : null)
   const { refresh: refreshConversations, forget: forgetConversation } = conversations
-  const { localLlm } = useDeviceSettings()
+  const { localLlm, languageChosen } = useDeviceSettings()
+  /** The first start shows the language picker over everything; nothing else begins before it is closed. */
+  const choosingLanguage = !languageChosen
   /** The list of conversations lies over the window, until something in it is chosen. */
   const [conversationsOpen, setConversationsOpen] = useState(false)
 
@@ -215,11 +254,14 @@ export function App(): React.JSX.Element {
         // TTS fell back to Web Speech while signed out: switch to the server voice now.
         if (changed) {
           void defaultTtsService.reinitialize()
-          // The language saved with the account wins over the one used on this machine before.
+          if (account !== null) claimLanguage(account)
+          // The language saved with the account wins over the one used on this machine before, unless that one was
+          // just chosen in the picker of the first start (also while these settings are on their way).
           languageRef.current = window.api
             .getUserSettings()
             .then(async (settings) => {
-              if (accountRef.current !== account) return
+              if (account === null || accountRef.current !== account) return
+              if (languageGoesTo(account)) return await languageToAccount(account, settings)
               if (isLang(settings.language)) saveLanguage(settings.language)
               else await window.api.updateUserSettings({ language: getLang() })
             })
@@ -229,7 +271,7 @@ export function App(): React.JSX.Element {
         setCalendar(null)
       }
     },
-    [refreshCalendar, changeThread]
+    [refreshCalendar, changeThread, languageToAccount]
   )
 
   useEffect(() => {
@@ -368,7 +410,11 @@ export function App(): React.JSX.Element {
 
   const handleSettingsSaved = (patch: Partial<UserSettings>): void => {
     if (accountRef.current !== auth?.userEmail) return // saved for an account that has signed out since
-    if (isLang(patch.language)) saveLanguage(patch.language)
+    if (isLang(patch.language)) {
+      saveLanguage(patch.language)
+      // The account has the user's latest language now: one from the first start must not go over it later.
+      if (accountRef.current) languageSent(accountRef.current)
+    }
     if (patch.timeZone) {
       void refreshCalendar()
       void refreshAgenda()
@@ -482,7 +528,9 @@ export function App(): React.JSX.Element {
     // useVoiceActivity speaks the answer itself: do not synthesize it twice.
     async (text: string) => {
       if (!accountEmail || accountEmail !== accountRef.current) return
-      setConversationsOpen(false) // the answer comes in the chat
+      // The answer comes in the chat.
+      setConversationsOpen(false)
+      setHelpOpen(false)
       return handleSendCommand(text, { speak: false, source: 'voice' })
     },
     [accountEmail, handleSendCommand]
@@ -566,12 +614,60 @@ export function App(): React.JSX.Element {
   }
   // Without the server there is nothing to try: the first tour waits for a start with it.
   const canTour = auth !== null && auth.error !== 'BACKEND_UNREACHABLE'
-  // Behind Settings opened from the tour it waits, and shows nothing.
-  const showTour =
-    (tour.open === 'asked' || (tour.open === 'first' && canTour)) &&
-    settings !== 'open' &&
-    !conversationsOpen &&
-    editing === null
+  /** A guide of Help, else the tour for new users. */
+  const guide = help
+    ? GUIDES[help.guide]
+    : tour.open === 'asked' || (tour.open === 'first' && canTour)
+      ? TOUR
+      : null
+  // Behind what a step opened (Settings, the conversations, an event) it waits and shows nothing (Tour.tsx); Settings
+  // opened otherwise end it, as does the language picker, which comes first.
+  const showTour = guide !== null && settings !== 'open' && !choosingLanguage && !helpOpen
+
+  /** The tour for new users, from its beginning. */
+  const startTour = (): void => {
+    setSettings('closed')
+    setHelp(null)
+    saveDeviceSettings({ folded: [] }) // it points at what is in the cards
+    startNewThread() // what is tried out does not go into the conversation on screen
+    setDraft('') // nor what was being written: its samples go into the input bar
+    tour.begin()
+  }
+  /** A guide of Help, from its beginning. */
+  const startGuide = (id: GuideId): void => {
+    setHelpOpen(false)
+    if (id === 'tour') return startTour()
+    tour.end()
+    saveDeviceSettings({ folded: [] })
+    // The sentences it has the user send do not go into the conversation on screen.
+    if (GUIDES[id].steps.some(({ practice, usesMicrophone }) => practice || usesMicrophone)) {
+      startNewThread()
+      setDraft('')
+    }
+    setHelp((before) => ({ guide: id, run: (before?.run ?? 0) + 1 }))
+  }
+  /** Settings open, at a tab: from a step that leads there, the guide waits behind them. */
+  const openSettings = (): void => {
+    const opens = showTour ? tourStep.current?.opens : undefined
+    if (typeof opens === 'object') {
+      setSettingsTab(opens.settings)
+      setGuided({ aiGuide: opens.aiGuide === true, spot: opens.spot })
+      setSettings('guide')
+      return
+    }
+    tour.end() // its last step leads there
+    setHelp(null)
+    setSettings('open')
+  }
+  const chooseFirstLanguage = (lang: Lang): void => {
+    saveLanguage(lang)
+    const account = accountRef.current
+    saveDeviceSettings({ languageChosen: true, languageToAccount: account ?? ANY_ACCOUNT })
+    // After the account's own settings came in, if they are on their way: the choice made here wins over them.
+    languageRef.current = languageRef.current
+      .then(() => languageToAccount(account))
+      .catch((err) => console.warn('Failed to save the language:', parseIpcError(err).message))
+  }
 
   return (
     <div className={`app-container${signedIn ? ' has-agenda' : ''}`}>
@@ -590,17 +686,9 @@ export function App(): React.JSX.Element {
         onSignOut={() => tellFailure(signOut(), t.app.signOutFailed)}
         onDisconnectGoogle={() => tellFailure(disconnectGoogle(), t.app.googleDisconnectFailed)}
         theme={theme}
-        onOpenSettings={() => {
-          if (showTour && tourStep.current === 'model') {
-            // That step is about choosing the AI: on to its guide, and the tour goes on once Settings are closed.
-            setSettingsTab('ai')
-            setSettings('guide')
-            return
-          }
-          tour.end() // its last step leads there
-          setSettings('open')
-        }}
+        onOpenSettings={openSettings}
         onOpenConversations={() => setConversationsOpen(true)}
+        onOpenHelp={() => setHelpOpen(true)}
         model={
           model &&
           signedIn && (
@@ -649,14 +737,15 @@ export function App(): React.JSX.Element {
       */}
       <VoiceWorkspace
         key={auth?.userEmail ?? 'guest'}
-        suspended={settingsOpen || editing !== null}
+        suspended={settingsOpen || editing !== null || choosingLanguage}
         disabled={!signedIn}
         wake={wake}
         onVoiceCommand={handleVoiceCommand}
         onShortcut={() => {
-          if (editing) return false // what was typed there would be lost
+          if (editing || choosingLanguage) return false // what was typed there would be lost; no language yet
           setSettings('closed')
           setConversationsOpen(false)
+          setHelpOpen(false)
           return true
         }}
       >
@@ -674,7 +763,8 @@ export function App(): React.JSX.Element {
             />
             {showTour && (
               <Tour
-                key={tour.run}
+                key={help ? `${help.guide} ${help.run}` : `tour ${tour.run}`}
+                guide={guide}
                 signedIn={signedIn}
                 signingIn={signingIn}
                 draft={draft}
@@ -682,12 +772,16 @@ export function App(): React.JSX.Element {
                 messages={messages}
                 voice={voice}
                 model={model}
-                paused={settings === 'guide'}
+                settingsOpen={settings === 'guide'}
+                conversationsOpen={conversationsOpen}
+                editorOpen={editing !== null}
                 onDraft={setDraft}
                 onStep={tellTourStep}
                 onEnd={() => {
-                  tour.end()
-                  focusInput()
+                  if (help) setHelp(null)
+                  else tour.end()
+                  // Behind what the last step opened, the focus stays there.
+                  if (settings === 'closed' && !conversationsOpen && editing === null) focusInput()
                 }}
               />
             )}
@@ -708,18 +802,14 @@ export function App(): React.JSX.Element {
           tab={settingsTab}
           onTabChange={setSettingsTab}
           onClose={() => setSettings('closed')}
-          aiGuide={settings === 'guide'}
+          aiGuide={settings === 'guide' && guided.aiGuide}
+          spot={settings === 'guide' ? guided.spot : undefined}
           auth={auth}
           calendar={calendar}
           signingIn={signingIn}
           wake={wake}
           shortcutActive={shortcutActive}
-          onStartTour={() => {
-            setSettings('closed')
-            saveDeviceSettings({ folded: [] }) // it points at what is in the cards
-            startNewThread() // what is tried out does not go into the conversation on screen
-            tour.begin()
-          }}
+          onStartTour={startTour}
           onSettingsSaved={handleSettingsSaved}
           actions={{
             connectGoogle: signInWithGoogle,
@@ -737,6 +827,8 @@ export function App(): React.JSX.Element {
           }}
         />
       )}
+      {helpOpen && <HelpPanel onGuide={startGuide} onClose={() => setHelpOpen(false)} />}
+      {choosingLanguage && <LanguagePicker onChoose={chooseFirstLanguage} />}
       {signedIn && conversationsOpen && (
         <ConversationPanel
           key={`conversations ${auth.userEmail}`}

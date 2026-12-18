@@ -7,6 +7,7 @@ import { useLoad } from '../../hooks/useLoad'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
 import { useText } from '../../hooks/useText'
 import type { WakePhrase } from '../../hooks/useWakePhrase'
+import { smoothly } from '../../look/look'
 import { defaultTtsService } from '../../services/tts/ttsService'
 import { keyOf } from '../../utils/llmKeys'
 import { isGeminiVoice, readVoices } from '../../utils/voices'
@@ -63,6 +64,8 @@ interface SettingsDialogProps {
   onSettingsSaved: (patch: Partial<UserSettings>) => void
   /** Opened to choose a model: the AI tab shows its guide to one, also when there is a model already. */
   aiGuide?: boolean
+  /** Opened by a guide of Help: the row of the tab to show first (`data-spot` of a settings row). */
+  spot?: string
 }
 
 export function SettingsDialog({
@@ -77,7 +80,8 @@ export function SettingsDialog({
   actions,
   onStartTour,
   onSettingsSaved,
-  aiGuide = false
+  aiGuide = false,
+  spot
 }: SettingsDialogProps): React.JSX.Element {
   const { app, settings: t } = useText()
   const { account, status, retry } = useAccountSettings(onSettingsSaved)
@@ -98,6 +102,27 @@ export function SettingsDialog({
   useEffect(() => {
     document.querySelector<HTMLElement>(SELECTED_TAB)?.focus()
   }, [])
+
+  // A guide of Help brings its row into view and makes it blink. Rows of the account's settings come once those are
+  // loaded: it waits for them a few seconds.
+  useEffect(() => {
+    if (!spot) return undefined
+    let frame = 0
+    let row: Element | null = null
+    const until = performance.now() + 4000
+    const find = (): void => {
+      row = document.querySelector(`.settings-panels [data-spot="${spot}"]`) // each name is on one tab only
+      if (row) {
+        row.scrollIntoView({ block: 'center', behavior: smoothly() })
+        row.classList.add('is-spotted')
+      } else if (performance.now() < until) frame = requestAnimationFrame(find)
+    }
+    frame = requestAnimationFrame(find)
+    return () => {
+      cancelAnimationFrame(frame)
+      row?.classList.remove('is-spotted')
+    }
+  }, [spot])
 
   // In a narrow window the tabs are a strip that scrolls: never leave the chosen one half hidden.
   useEffect(() => {

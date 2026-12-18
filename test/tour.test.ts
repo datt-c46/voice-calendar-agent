@@ -30,12 +30,18 @@ const START: TourFacts = {
   draft: '',
   processing: false,
   answers: 1,
+  sent: 0,
   voice: 'idle',
   voiceError: null,
   wakePhrase: DEFAULT_WAKE_PHRASES.vi,
   wakeEnabled: false,
   model: null,
-  settingsOpen: false
+  settingsOpen: false,
+  conversationsOpen: false,
+  editorOpen: false,
+  awaitingReply: false,
+  choosing: false,
+  failed: false
 }
 const CLOUD: AnsweringModel = { kind: 'cloud', name: 'gemini-2.5-flash', provider: 'gemini' }
 const LOCAL: AnsweringModel = { kind: 'local', name: 'Qwen3.5 4B', state: 'ready' }
@@ -57,27 +63,29 @@ describe('the way through the tour', () => {
     hidden?: readonly string[]
     skipped?: readonly StepId[]
     model?: AnsweringModel | null
-  } = {}): StepId[] {
-    const path: StepId[] = []
-    const finished = new Set<StepId>()
+  } = {}): string[] {
+    const path: string[] = []
+    const finished = new Set<string>()
     const isShown = (selector: string): boolean => !hidden.includes(selector)
     let now: TourFacts = { ...START, draft, model }
     for (let at: number | null = stepAt('welcome'); at !== null;) {
       const { id, done, canGoOn } = STEPS[at]
       path.push(id)
-      if (!skipped.includes(id) && canGoOn?.(now)) finished.add(id)
-      else if (!skipped.includes(id)) {
+      const skips = (skipped as readonly string[]).includes(id)
+      if (!skips && canGoOn?.(now)) finished.add(id)
+      else if (!skips) {
         const before = now
         if (id === 'model') now = { ...now, settingsOpen: true }
         if (id === 'sample') now = { ...now, draft: vi.samples.items[0] }
-        if (id === 'write' || id === 'send') now = { ...now, draft: '', answers: now.answers + 1 }
-        if (id === 'mic') now = { ...now, voice: 'listening', answers: now.answers + 1 }
+        const asked = { answers: now.answers + 1, sent: now.sent + 1 }
+        if (id === 'write' || id === 'send') now = { ...now, draft: '', ...asked }
+        if (id === 'mic') now = { ...now, voice: 'listening', ...asked }
         if (id === 'micOff') now = { ...now, voice: 'idle' }
         if (done) assert.equal(done(before, before), false, `${id} is done before it begins`)
         if (done) assert.equal(done(now, before), true, `${id} is not done`)
         finished.add(id)
       }
-      at = nextStep(at, now, { finished, isShown })
+      at = nextStep(STEPS, at, now, { finished, isShown })
       // What was opened for a step is closed before the next one shows.
       now = { ...now, settingsOpen: false }
     }
@@ -113,7 +121,7 @@ describe('the way through the tour', () => {
     const isShown = (): boolean => true
     const behind = { ...START, settingsOpen: true }
     assert.equal(
-      nextStep(stepAt('model'), behind, { finished: new Set(['model']), isShown }),
+      nextStep(STEPS, stepAt('model'), behind, { finished: new Set(['model']), isShown }),
       stepAt('sample')
     )
     // To be skipped while there is no model, or not known yet; with one it is only read.
@@ -162,8 +170,10 @@ describe('the way through the tour', () => {
     for (const id of ['write', 'send', 'mic'] as const) {
       const { done } = STEPS[stepAt(id)]
       assert.equal(done?.({ ...START, processing: true }, START), false, id)
-      assert.equal(done?.({ ...START, processing: true, answers: 2 }, START), false, id)
-      assert.equal(done?.({ ...START, answers: 2 }, START), true, id)
+      assert.equal(done?.({ ...START, processing: true, answers: 2, sent: 1 }, START), false, id)
+      assert.equal(done?.({ ...START, answers: 2, sent: 1 }, START), true, id)
+      // A notice of the app (signed in) is no answer to anything the user did.
+      assert.equal(done?.({ ...START, answers: 2 }, START), false, id)
     }
   })
 
@@ -183,7 +193,13 @@ describe('the way through the tour', () => {
 
 describe('what the guide says', () => {
   const at = (id: StepId, t: Messages, now: Partial<TourFacts> = {}): Guidance =>
-    STEPS[stepAt(id)].guidance(t, { ...START, ...now })
+    STEPS[stepAt(id)].guidance(t, { ...START, ...now }, START)
+  /** What it says, without the title of the step. */
+  const said = (id: StepId, t: Messages, now: Partial<TourFacts> = {}): Omit<Guidance, 'title'> => {
+    const { title, ...rest } = at(id, t, now)
+    assert.equal(title, t.tour.steps[id].title)
+    return rest
+  }
 
   it('keeps quiet while the user is to talk and while the assistant works', () => {
     const states: VadState[] = [
@@ -209,7 +225,7 @@ describe('what the guide says', () => {
   it('gives a sentence to say while the microphone is on, and one to type', () => {
     for (const t of LANGS) {
       const [sample] = t.samples.items
-      assert.deepEqual(at('mic', t, { voice: 'listening' }), {
+      assert.deepEqual(said('mic', t, { voice: 'listening' }), {
         text: t.tour.steps.mic.say,
         example: sample,
         aloud: false
@@ -254,7 +270,7 @@ describe('what the guide says', () => {
   })
 
   it('asks for the AI to be chosen in Settings, or says which one answers and where to change it', () => {
-    assert.deepEqual(at('model', vi), {
+    assert.deepEqual(said('model', vi), {
       text: 'Trước hết, hãy chọn AI cho trợ lý. Bấm vào Cài đặt đang sáng.',
       aloud: true
     })

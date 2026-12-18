@@ -90,6 +90,7 @@ function GoogleRow({
     return (
       <ConfirmRow
         label={t.google}
+        spot="google"
         hint={t.googleOn(calendar?.userEmail ?? auth.userEmail ?? '')}
         button={t.disconnect}
         question={t.disconnectText}
@@ -109,6 +110,7 @@ function GoogleRow({
       label={t.google}
       hint={state()}
       id="google-calendar"
+      spot="google"
       below={<OutcomeText outcome={outcome} />}
     >
       {signingIn ? (

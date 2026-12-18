@@ -29,6 +29,8 @@ export interface RowTexts {
   on?: boolean
   /** Why the last change could not be made. */
   error?: string
+  /** The name a guide of Help shows this row by (`data-spot`, SettingsDialog `spot`). */
+  spot?: string
 }
 
 interface RowProps extends RowTexts {
@@ -50,10 +52,11 @@ export function Row({
   id,
   labelled = false,
   children,
-  below
+  below,
+  spot
 }: RowProps): React.JSX.Element {
   return (
-    <div className="settings-row">
+    <div className="settings-row" data-spot={spot}>
       <div className="settings-row-text">
         {labelled ? (
           <label htmlFor={id}>{label}</label>

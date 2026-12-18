@@ -17,6 +17,8 @@ export interface LaunchOptions {
   fakeMicWav?: string
   /** Start like somebody who opens the app for the first time: with the tour for new users over it. */
   newUser?: boolean
+  /** Start with the language asked for, as at the very first start; else it is taken as chosen (Vietnamese). */
+  chooseLanguage?: boolean
 }
 
 export interface ElectronApp {
@@ -70,10 +72,13 @@ const KEEP_NOTICES = `(() => {
 })()`
 
 /** Before the page is drawn: the user has seen the tour, which would lie over all that a test clicks. */
-const TOUR_SEEN = `(() => {
+/** What somebody who has used the app before has done already (`tourSeen`, `languageChosen`), stored before it starts. */
+const alreadyDone = (done: Record<string, true>): string => `(() => {
   const key = 'voice-calendar-device'
   const stored = JSON.parse(localStorage.getItem(key) ?? '{}')
-  if (!stored.tourSeen) localStorage.setItem(key, JSON.stringify({ ...stored, tourSeen: true }))
+  const done = ${JSON.stringify(done)}
+  if (Object.keys(done).some((field) => stored[field] !== true))
+    localStorage.setItem(key, JSON.stringify({ ...stored, ...done }))
 })()`
 
 /** One second without a sound. */
@@ -236,8 +241,12 @@ export async function launchApp(o: LaunchOptions): Promise<ElectronApp> {
   const evaluate = <T>(expression: string): Promise<T> => evaluateWith<T>(send, expression)
   await send('Page.addScriptToEvaluateOnNewDocument', { source: KEEP_NOTICES })
   await evaluate(KEEP_NOTICES)
-  if (!o.newUser) {
-    await send('Page.addScriptToEvaluateOnNewDocument', { source: TOUR_SEEN })
+  const done = {
+    ...(o.newUser ? {} : { tourSeen: true as const }),
+    ...(o.chooseLanguage ? {} : { languageChosen: true as const })
+  }
+  if (Object.keys(done).length > 0) {
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: alreadyDone(done) })
     const firstLoad = await evaluate<number>('performance.timeOrigin')
     await send('Page.reload')
     const loadedAgain = `performance.timeOrigin !== ${firstLoad} && document.readyState === 'complete'`

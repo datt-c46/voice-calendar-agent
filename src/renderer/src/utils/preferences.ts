@@ -45,10 +45,24 @@ export function resetWakePhrases(): void {
   listeners.forEach((listener) => listener())
 }
 
+/** The language chosen on this machine before, or by the account signed in on it; null when there has been none. */
+export function storedLanguage(): Lang | null {
+  const saved = window.localStorage.getItem(LANGUAGE_KEY)
+  return isLang(saved) ? saved : null
+}
+
 /** Vietnamese until another language is chosen. */
 export function savedLanguage(): Lang {
-  const saved = window.localStorage.getItem(LANGUAGE_KEY)
-  return isLang(saved) ? saved : 'vi'
+  return storedLanguage() ?? 'vi'
+}
+
+/** The first of the system's languages (BCP 47 tags such as `vi-VN`, `zh-Hans-CN`) that the app speaks, if any. */
+export function languageOfSystem(tags: readonly string[]): Lang | null {
+  for (const tag of tags) {
+    const primary = tag.split(/[-_]/)[0]?.toLowerCase()
+    if (isLang(primary)) return primary
+  }
+  return null
 }
 
 export function saveLanguage(lang: Lang): void {

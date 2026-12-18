@@ -2,7 +2,7 @@ import React, { type ReactNode } from 'react'
 import type { AuthStatusDTO, CalendarStatusDTO } from '../../../shared/ipc'
 import { describeError } from '../../../shared/errors'
 import { useText } from '../hooks/useText'
-import { ChatIcon } from './icons'
+import { ChatIcon, QuestionIcon } from './icons'
 
 export interface HeaderProps {
   /** null while the first status is loading. */
@@ -19,6 +19,8 @@ export interface HeaderProps {
   onOpenSettings: () => void
   /** Opens the panel with the list of conversations. */
   onOpenConversations: () => void
+  /** Opens Help, with its guides. */
+  onOpenHelp: () => void
   /** Which language model answers. */
   model?: ReactNode
 }
@@ -36,6 +38,7 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleTheme,
   onOpenSettings,
   onOpenConversations,
+  onOpenHelp,
   model
 }) => {
   const t = useText()
@@ -94,7 +97,19 @@ export const Header: React.FC<HeaderProps> = ({
           </span>
           <span>{theme === 'dark' ? t.header.light : t.header.dark}</span>
         </button>
-        {/* At the top right. A narrow window shows only its icon. */}
+        {/* A narrow window shows only the icons of these two. */}
+        <button
+          type="button"
+          className="nav-action help-open"
+          aria-haspopup="dialog"
+          aria-label={t.header.help}
+          title={t.header.help}
+          onClick={onOpenHelp}
+        >
+          <QuestionIcon size={18} />
+          <span className="nav-action-label">{t.header.help}</span>
+        </button>
+        {/* At the top right. */}
         {signedIn && (
           <button
             type="button"

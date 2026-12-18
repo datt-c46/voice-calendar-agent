@@ -59,6 +59,7 @@ function InputSection(): React.JSX.Element {
         label={t.test}
         hint={t.testHint}
         id="microphone-test"
+        spot="microphone-test"
         below={
           <>
             {testing && (

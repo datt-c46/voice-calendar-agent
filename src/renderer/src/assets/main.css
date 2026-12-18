@@ -1383,7 +1383,8 @@ kbd {
   border-radius: 8px;
   font-weight: 600;
 }
-.conversations-toggle {
+.conversations-toggle,
+.help-open {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -1609,7 +1610,8 @@ kbd {
 }
 /* A narrow window shows the conversations button as its icon only. */
 @media (max-width: 859px) {
-  .conversations-toggle-label {
+  .conversations-toggle-label,
+  .nav-action-label {
     display: none;
   }
 }
@@ -1720,6 +1722,12 @@ kbd {
   }
 }
 
+/* Too narrow for the name beside the buttons: the buttons go on a row of their own under it. */
+@media (max-width: 439px) {
+  .app-header {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 @media (max-width: 420px) {
   .theme-toggle span:last-child {
     display: none;
