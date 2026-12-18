@@ -22,9 +22,22 @@ Nút ở đầu ô nhập bật và tắt việc nghe lệnh. Chưa nghe thì n�
 
 Kịch bản để trình bày (nói gì, trợ lý trả lời sao, lịch đổi thế nào): [docs/demo-scenarios.md](docs/demo-scenarios.md).
 
+### Chọn ngôn ngữ lần đầu
+
+Lần đầu mở app, việc đầu tiên là chọn ngôn ngữ: một bảng bằng tiếng Anh với quốc kỳ và tên nước (Vietnam, United Kingdom, China), kèm tên ngôn ngữ. App chọn sẵn ngôn ngữ của máy nếu app có, không thì tiếng Việt. Bảng không đóng bằng `Esc`; bấm **Continue** (hoặc `Enter`) thì giao diện, câu gọi, câu trả lời và giọng đọc đổi theo, rồi mới tới hướng dẫn cho người mới. Ngôn ngữ chọn ở đây cũng được lưu vào tài khoản khi đăng nhập, kể cả khi đăng nhập sau. Đổi lại ở **Cài đặt → Chung**. Quốc kỳ vẽ bằng SVG (`src/renderer/src/components/flags.tsx`), vì Windows không hiện emoji cờ.
+
+### Trợ giúp
+
+Nút **Trợ giúp** (dấu hỏi) ở góc trên bên phải mở danh sách hướng dẫn theo nhóm: **Bắt đầu**, **Đặt và xem lịch**, **Giọng nói**, **Trò chuyện**, **Cài đặt** và **Nâng cao**. Chọn 1 hướng dẫn thì app vào chế độ hướng dẫn như phần cho người mới: tô sáng chỗ cần bấm, đọc to việc cần làm, và người dùng làm thật trên lịch của mình.
+
+- Hướng dẫn có câu mẫu thì có nút **Điền câu mẫu**; gửi đi thì hướng dẫn chờ câu trả lời rồi giải thích. Trợ lý hỏi lại (giờ nào, lịch nào, có đồng ý không) thì hướng dẫn chỉ vào câu hỏi đó và chỉ đi tiếp khi trợ lý không còn hỏi gì.
+- Hướng dẫn về cài đặt mở thẳng đúng tab và làm nhấp nháy đúng dòng cần chỉnh (ví dụ **Âm thanh → Bộ đọc**).
+- Nhóm **Nâng cao**: nhiều lịch trong 1 câu, lịch lặp lại với số lần, và tạo 1 lịch đầy đủ qua nhiều lượt nói (giờ, địa điểm, màu, nhắc trước, ghi chú).
+- Câu mẫu của mọi hướng dẫn được thử bằng `pnpm help:check` (3 ngôn ngữ). Danh sách và các bước nằm ở `src/renderer/src/tour/guides.ts`, chữ ở mục `help` của `src/shared/i18n/`.
+
 ### Hướng dẫn cho người mới
 
-Lần đầu mở app, phần hướng dẫn tự hiện: cả màn hình tối đi, chỗ cần bấm được tô sáng, ô chữ bên cạnh nói việc cần làm và đọc to lên. Người dùng làm thật ngay tại đó: trước hết chọn AI cho trợ lý (bấm **Cài đặt** đang sáng thì mở thẳng tab **AI** với phần hướng dẫn chọn AI, hướng dẫn tạm ẩn và đi tiếp khi đóng Cài đặt; ai đã có AI thì app nói tên AI đang dùng và có nút **Tiếp tục**), rồi bấm câu mẫu rồi gửi, bấm micro rồi nói, tắt micro; sau đó lần lượt tới câu gọi, lịch, các cuộc trò chuyện và Cài đặt. Chuột và phím `Tab` chỉ dùng được chỗ đang sáng và ô hướng dẫn. Bước nào cũng bỏ qua được, bấm `Esc` hoặc **×** để thoát. Đi hết hoặc thoát một lần thì nó không tự hiện nữa; xem lại bằng nút **Xem hướng dẫn** trong **Cài đặt**, tab **Chung** (app mở một cuộc trò chuyện mới để không lẫn vào cuộc đang có).
+Lần đầu mở app, sau khi chọn ngôn ngữ, phần hướng dẫn tự hiện: cả màn hình tối đi, chỗ cần bấm được tô sáng, ô chữ bên cạnh nói việc cần làm và đọc to lên. Người dùng làm thật ngay tại đó: trước hết chọn AI cho trợ lý (bấm **Cài đặt** đang sáng thì mở thẳng tab **AI** với phần hướng dẫn chọn AI, hướng dẫn tạm ẩn và đi tiếp khi đóng Cài đặt; ai đã có AI thì app nói tên AI đang dùng và có nút **Tiếp tục**), rồi bấm câu mẫu rồi gửi, bấm micro rồi nói, tắt micro; sau đó lần lượt tới câu gọi, lịch, các cuộc trò chuyện và Cài đặt. Chuột và phím `Tab` chỉ dùng được chỗ đang sáng và ô hướng dẫn. Bước nào cũng bỏ qua được, bấm `Esc` hoặc **×** để thoát. Đi hết hoặc thoát một lần thì nó không tự hiện nữa; xem lại trong **Trợ giúp** hoặc bằng nút **Xem hướng dẫn** trong **Cài đặt**, tab **Chung** (app mở một cuộc trò chuyện mới để không lẫn vào cuộc đang có).
 
 Giọng hướng dẫn là giọng đọc câu trả lời, có nút tắt ngay trên ô chữ; tab **Âm thanh** đang để “Không đọc” thì nó cũng im. Riêng bước đăng nhập dùng câu thu sẵn, vì server chỉ đọc cho người đã đăng nhập: sửa câu đó thì phải thu lại, cách làm ghi ở `src/renderer/src/tour/signInVoice.ts`. Thêm, bớt hay đổi thứ tự các bước ở `src/renderer/src/tour/steps.ts`.
 
@@ -70,6 +83,7 @@ Ngôn ngữ, giọng đọc và tab **Lịch** lưu theo tài khoản trên serv
 pnpm test        # unit: client backend (fake server), handler IPC, đăng nhập Google (loopback), TTS/streaming, tiện ích
 pnpm test:e2e    # end-to-end với voice-backend THẬT (~3 phút)
 pnpm demo:check  # các câu trong docs/demo-scenarios.md với một voice-backend đang chạy (--voice: như khi nói)
+pnpm help:check  # câu mẫu của các hướng dẫn trong Trợ giúp, 3 ngôn ngữ, với một voice-backend tạm chỉ dùng mẫu câu (như test:e2e)
 ```
 
 `pnpm test:e2e` tự làm hết:
@@ -82,7 +96,8 @@ pnpm demo:check  # các câu trong docs/demo-scenarios.md với một voice-back
   - `test/e2e/gui.e2e.ts`: mở app Electron thật, điều khiển qua DevTools protocol. Micro giả phát `/usr/share/sounds/alsa/Front_Center.wav` (đổi bằng `E2E_SPEECH_WAV`), nên chạy đủ chuỗi VAD → STT → agent → TTS.
   - `test/e2e/settings.e2e.ts`: từng mục trong Cài đặt, kiểm tra cả tác dụng thật (âm lượng, loa, micro, phím tắt, dữ liệu trên server).
   - `test/e2e/look.e2e.ts`: tab Giao diện: màu chủ đề, hình nền có sẵn và ảnh của người dùng, độ mờ, và đo độ tương phản của từng dòng chữ trên màn hình với một hình nền kẻ ô đen trắng.
-  - `test/e2e/tour.e2e.ts`: hướng dẫn cho người mới: chỗ nào sáng, chỗ nào bấm được, gõ thử và nói thử, giọng đọc, bàn phím, cửa sổ nhỏ, xem lại từ Cài đặt. Các bộ GUI khác mở app như người đã xem hướng dẫn.
+  - `test/e2e/tour.e2e.ts`: hướng dẫn cho người mới: chỗ nào sáng, chỗ nào bấm được, gõ thử và nói thử, giọng đọc, bàn phím, cửa sổ nhỏ, xem lại từ Cài đặt. Các bộ GUI khác mở app như người đã xem hướng dẫn và đã chọn ngôn ngữ.
+  - `test/e2e/help.e2e.ts`: bảng chọn ngôn ngữ lần đầu (tiếng Anh, quốc kỳ, `Esc` không đóng, lựa chọn được lưu vào tài khoản) và Trợ giúp: gửi câu mẫu, trả lời câu hỏi của trợ lý, mở Cài đặt đúng dòng, mở các cuộc trò chuyện.
   - `test/e2e/event-details.e2e.ts`: danh sách lịch cạnh khung chat, thẻ lịch và bảng sửa chi tiết (địa điểm, thông báo, lặp lại, tag màu, trạng thái, mô tả), sửa riêng một lần hoặc tất cả các lần của lịch lặp. Đặt `E2E_SHOTS=<thư mục>` để lưu thêm ảnh chụp cửa sổ.
   - `test/e2e/conversations.e2e.ts`: bảng các cuộc trò chuyện: cuộc mới mỗi lần mở app, mở lại và nói tiếp cuộc cũ, đổi cuộc khi đang chờ trả lời, đặt tên (bằng LLM, bằng SLM, không có AI), xóa, tải thêm, mở và đóng bảng ở nhiều cỡ cửa sổ. `E2E_SHOTS` cũng dùng được ở đây.
   - `test/e2e/wake.e2e.ts`: với từng ngôn ngữ, câu gọi → câu lệnh → đồng ý → ngủ lại sau 30 giây, giọng nói do Piper tạo. Cần `pnpm stt:model`, `PIPER_BINARY_PATH` và, cho tiếng Anh, tiếng Trung, `WHISPER_STT_URL` (cùng tên với biến trong `voice-backend/.env`). Thiếu thì tự bỏ qua.
