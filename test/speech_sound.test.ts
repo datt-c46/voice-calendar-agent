@@ -3,7 +3,10 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, it } from 'node:test'
+import type { TtsFallback } from '../src/shared/backend'
+import { text } from '../src/shared/i18n'
 import type { PiperSynthesizeRequest } from '../src/shared/ipc'
+import { createMockResponseStream } from '../src/renderer/src/services/streaming'
 import { PiperTtsProvider } from '../src/renderer/src/services/tts/piperProvider'
 import { TextToSpeechService } from '../src/renderer/src/services/tts/ttsService'
 import { playSound, previewSound, soundsOver } from '../src/renderer/src/sounds/player'
@@ -18,6 +21,8 @@ const GEMINI = 'gemini-Kore'
 let played: string[]
 let asked: PiperSynthesizeRequest[]
 let voiceId: string
+/** Why the server's Piper stood in for the chosen Gemini voice; undefined: the chosen voice spoke. */
+let fallback: TtsFallback | undefined
 let unplugged: Set<string>
 /** The sounds of the app, and when each started, in seconds on the clock of the output. */
 let sounds: { name: string; at: number; volume: number; speaker: string }[]
@@ -139,6 +144,7 @@ beforeEach(() => {
   cut = 0
   asked = []
   voiceId = PIPER
+  fallback = undefined
   unplugged = new Set()
   broken = []
   askedAtEnd = []
@@ -162,7 +168,12 @@ beforeEach(() => {
       getPiperVoices: async () => [{ id: PIPER, name: 'VAIS', lang: 'vi_VN' }],
       piperSynthesize: async (request: PiperSynthesizeRequest) => {
         asked.push(request)
-        return { audioBase64: 'UklGRg==', mimeType: 'audio/wav', voiceId }
+        return {
+          audioBase64: 'UklGRg==',
+          mimeType: 'audio/wav',
+          voiceId,
+          ...(fallback && { fallback })
+        }
       }
     }
   }
@@ -283,6 +294,46 @@ describe('sound of the answers', () => {
     const heard: string[] = []
     await new TextToSpeechService().speak('Xin chào.', { onVoice: (id) => heard.push(id) })
     assert.deepEqual(heard, [PIPER])
+  })
+
+  it('tells why Piper spoke when it stood in for the chosen Gemini voice', async () => {
+    const heard: [string, TtsFallback | undefined][] = []
+    const onVoice = (id: string, reason?: TtsFallback): number => heard.push([id, reason])
+    fallback = 'quota'
+    await new TextToSpeechService().speak('Xin chào.', { onVoice })
+    voiceId = GEMINI
+    fallback = undefined
+    await new TextToSpeechService().speak('Xin chào.', { onVoice })
+    assert.deepEqual(heard, [
+      [PIPER, 'quota'],
+      [GEMINI, undefined]
+    ])
+  })
+
+  it('warns why Piper read an answer instead of Gemini, until Gemini reads one again', async () => {
+    const { fallback: why } = text().settings.speech
+    const tts = new TextToSpeechService()
+    const warnings: (string | null)[] = []
+    tts.subscribe(({ warning }) => {
+      if (warnings.at(-1) !== warning) warnings.push(warning)
+    })
+    const answer = (words: string): Promise<void> =>
+      tts.speakStream(createMockResponseStream(words, { chunkDelayMs: 1 }))
+
+    fallback = 'quota'
+    await tts.speak('Xin chào.')
+    assert.equal(tts.getStatus().warning, why.quota)
+    assert.equal(tts.getStatus().fallback, 'quota')
+    fallback = 'refused'
+    await answer('Câu một. Câu hai.')
+    assert.equal(tts.getStatus().warning, why.refused)
+
+    voiceId = GEMINI
+    fallback = undefined
+    await answer('Câu ba.')
+    assert.equal(tts.getStatus().warning, null)
+    assert.equal(tts.getStatus().fallback, null)
+    assert.deepEqual(warnings, [null, why.quota, why.refused, null])
   })
 
   it('stops at once, and a stopped playback does not disturb the next one', async () => {

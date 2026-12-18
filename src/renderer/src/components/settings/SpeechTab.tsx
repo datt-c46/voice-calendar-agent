@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Lang } from '../../../../shared/backend'
+import type { Lang, TtsFallback } from '../../../../shared/backend'
 import { parseIpcError } from '../../../../shared/errors'
 import { isLang } from '../../../../shared/i18n'
 import type { PiperVoiceModelInfo } from '../../../../shared/ipc'
@@ -8,19 +8,39 @@ import { useDeviceSettings } from '../../hooks/useDeviceSettings'
 import type { LoadState } from '../../hooks/useLoad'
 import { useLang, useText } from '../../hooks/useText'
 import { useTextToSpeech } from '../../hooks/useTextToSpeech'
+import { defaultTtsService } from '../../services/tts/ttsService'
 import { saveDeviceSettings, SPEAK_MODES, SPEECH_RATE } from '../../utils/deviceSettings'
-import { voiceName, voicesFor } from '../../utils/voices'
-import { Button, OutcomeText, Row, Section, SelectRow, SliderRow } from './controls'
+import {
+  enginePatch,
+  engineOf,
+  geminiState,
+  TTS_ENGINES,
+  voiceName,
+  voicesOfEngine,
+  type TtsEngine
+} from '../../utils/voices'
+import { Button, ChoiceRow, OutcomeText, Row, Section, SelectRow, SliderRow } from './controls'
 import { DeviceRow } from './DeviceRow'
 import { SoundSection } from './SoundSection'
+import type { SettingsTab } from './TabIcon'
 
 interface SpeechTabProps {
   account: AccountControls | null
   voices: LoadState<PiperVoiceModelInfo[]>
+  /** The user has saved a Gemini key; null until that is known. */
+  hasGeminiKey: boolean | null
   onReloadVoices: () => void
+  /** Shows another tab of the settings. */
+  onOpenTab: (tab: SettingsTab) => void
 }
 
-export function SpeechTab({ account, voices, onReloadVoices }: SpeechTabProps): React.JSX.Element {
+export function SpeechTab({
+  account,
+  voices,
+  hasGeminiKey,
+  onReloadVoices,
+  onOpenTab
+}: SpeechTabProps): React.JSX.Element {
   const { locale, settings } = useText()
   const t = settings.speech
   const device = useDeviceSettings()
@@ -39,7 +59,17 @@ export function SpeechTab({ account, voices, onReloadVoices }: SpeechTabProps): 
         />
       </Section>
       <Section title={t.voiceTitle}>
-        {account && <VoiceRow account={account} voices={voices} onReload={onReloadVoices} />}
+        {account && (
+          <>
+            <EngineRow
+              account={account}
+              voices={voices}
+              hasGeminiKey={hasGeminiKey}
+              onAddKey={() => onOpenTab('ai')}
+            />
+            <VoiceRow account={account} voices={voices} onReload={onReloadVoices} />
+          </>
+        )}
         <SliderRow
           label={t.rate}
           {...SPEECH_RATE}
@@ -70,6 +100,62 @@ export function SpeechTab({ account, voices, onReloadVoices }: SpeechTabProps): 
   )
 }
 
+/**
+ * What reads the answers aloud: Piper, the server's own voices, until the user picks Gemini, which needs their own key.
+ * The saved voice is the choice, so a key alone changes nothing.
+ */
+function EngineRow({
+  account,
+  voices,
+  hasGeminiKey,
+  onAddKey
+}: {
+  account: AccountControls
+  voices: LoadState<PiperVoiceModelInfo[]>
+  hasGeminiKey: boolean | null
+  onAddKey: () => void
+}): React.JSX.Element {
+  const t = useText().settings.speech.engine
+  const list = voices.status === 'ready' ? voices.value : null
+  const chosen = engineOf(account.value.ttsVoiceId)
+  const gemini = geminiState(hasGeminiKey, list)
+  // A list that is not there yet says nothing against the server's own voices.
+  const piper = list === null || list.some((voice) => engineOf(voice.id) === 'piper')
+  const usable: Record<TtsEngine, boolean> = { piper, gemini: gemini === 'ready' }
+
+  function hint(): string | undefined {
+    const notes: string[] = piper ? [] : [t.noPiper]
+    if (chosen === 'gemini')
+      notes.push(hasGeminiKey === false ? t.chosenNoKey : gemini === 'off' ? t.off : t.toGoogle)
+    else if (gemini === 'no-key') notes.push(t.noKey)
+    else if (gemini === 'off') notes.push(t.off)
+    return notes.join(' ') || undefined
+  }
+
+  async function choose(engine: TtsEngine): Promise<void> {
+    const patch = enginePatch(engine, list ?? [])
+    // Whether the server has a voice for this user can change with it, so the app asks again.
+    if (patch && (await account.save(patch))) void defaultTtsService.reinitialize()
+  }
+
+  return (
+    <ChoiceRow
+      label={t.label}
+      hint={hint()}
+      value={chosen}
+      options={TTS_ENGINES.map((engine) => ({
+        value: engine,
+        label: t.names[engine],
+        about: t.about[engine],
+        // The one in use stays as it is, whatever the server offers now.
+        disabled: engine !== chosen && !usable[engine]
+      }))}
+      onChange={(engine) => void choose(engine)}
+      below={hasGeminiKey === false && <Button onClick={onAddKey}>{t.addKey}</Button>}
+    />
+  )
+}
+
 function VoiceRow({
   account,
   voices,
@@ -83,7 +169,9 @@ function VoiceRow({
   const shown = useLang()
   const language = isLang(account.value.language) ? account.value.language : shown
   const chosen = account.value.ttsVoiceId
-  const choices = voices.status === 'ready' ? voicesFor(voices.value, language) : []
+  const engine = engineOf(chosen)
+  // The other engine's voices come with choosing it.
+  const choices = voices.status === 'ready' ? voicesOfEngine(voices.value, engine, language) : []
   const listed = chosen === null || choices.some((voice) => voice.id === chosen)
 
   function hint(): string | undefined {
@@ -100,7 +188,8 @@ function VoiceRow({
       error={account.errors.ttsVoiceId}
       value={chosen ?? ''}
       options={[
-        { value: '', label: t.defaultVoice },
+        // No saved voice is Piper's default one.
+        ...(engine === 'piper' ? [{ value: '', label: t.defaultVoice }] : []),
         ...(listed ? [] : [{ value: chosen, label: t.savedVoice(chosen) }]),
         ...choices.map((voice) => ({ value: voice.id, label: voiceName(voice, language) }))
       ]}
@@ -126,21 +215,29 @@ function PreviewRow({
 }): React.JSX.Element {
   const t = useText().settings.speech
   const language = useLang()
-  const [triedIn, setTriedIn] = useState<Lang | null>(null)
-  const [spokenBy, setSpokenBy] = useState<string | null>(null)
-  const tried = triedIn !== null
-  // A try in another language says nothing about this one.
-  if (tried && triedIn !== language) setTriedIn(null)
-
-  function preview(): void {
-    setTriedIn(language)
-    setSpokenBy(null)
-    void tts.speak(t.sample, { onVoice: setSpokenBy })
+  /** The language and the voice of the last try. */
+  const [triedWith, setTriedWith] = useState<{ language: Lang; voice: string | null } | null>(null)
+  const [spoken, setSpoken] = useState<{ voiceId: string; fallback?: TtsFallback } | null>(null)
+  const tried = triedWith !== null
+  // A try in another language, or with another voice or reader, says nothing about this one.
+  if (tried && (triedWith.language !== language || triedWith.voice !== chosen)) {
+    setTriedWith(null)
+    setSpoken(null)
   }
 
+  function preview(): void {
+    setTriedWith({ language, voice: chosen })
+    setSpoken(null)
+    void tts.speak(t.sample, { onVoice: (voiceId, fallback) => setSpoken({ voiceId, fallback }) })
+  }
+
+  /** Which engine read it; why Piper did, when it stood in for Gemini. */
   function notice(): string {
     if (tts.providerId === 'web-speech') return t.systemVoice
-    return spokenBy !== null && chosen !== null && spokenBy !== chosen ? t.otherVoice : ''
+    if (spoken === null) return ''
+    if (spoken.fallback) return t.fallback[spoken.fallback]
+    if (chosen !== null && spoken.voiceId !== chosen) return t.otherVoice
+    return t.engine.spokeBy(t.engine.names[engineOf(spoken.voiceId)])
   }
 
   const failed = tried && tts.error !== null

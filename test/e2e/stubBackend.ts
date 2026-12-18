@@ -20,6 +20,13 @@ export const question = 'Tuần này có cuộc họp nào?'
 export const answer = 'Thứ năm có cuộc họp minh họa.'
 const createdAt = '2026-11-19T02:00:00.000Z'
 export const voiceId = 'vi-smoke'
+/** Listed only to a user with a Gemini key. */
+export const geminiVoice = {
+  id: 'gemini-kore',
+  name: 'Kore (nữ, rõ ràng)',
+  lang: 'vi-VN',
+  isDefault: false
+}
 export const user = { ...USER, displayName: 'Minh họa', email: 'smoke@example.test' }
 
 /** A command whose answer comes with events: two were made, a third one with the same title was not. */
@@ -255,10 +262,12 @@ export async function startStub(): Promise<Stub> {
       case 'GET /tts/status':
         return json({ available: false, provider: null, voiceCount: 0, defaultVoiceId: null })
       case 'GET /tts/voices':
+        // As voice-backend does: Gemini's voices come with the user's own key, Piper's default stays the default.
         return json({
           items: [
             { id: voiceId, name: 'Giọng minh họa', lang: 'vi-VN', isDefault: true },
-            { id: 'en-smoke', name: 'English fixture', lang: 'en-US', isDefault: false }
+            { id: 'en-smoke', name: 'English fixture', lang: 'en-US', isDefault: false },
+            ...(keys.has('gemini') ? [geminiVoice] : [])
           ],
           defaultVoiceId: voiceId
         })

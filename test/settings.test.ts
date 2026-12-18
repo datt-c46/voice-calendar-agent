@@ -17,7 +17,15 @@ import {
   saveWakePhrase,
   wakePhraseOf
 } from '../src/renderer/src/utils/preferences'
-import { languagePatch, voiceName, voicesFor } from '../src/renderer/src/utils/voices'
+import {
+  enginePatch,
+  engineOf,
+  geminiState,
+  languagePatch,
+  voiceName,
+  voicesFor,
+  voicesOfEngine
+} from '../src/renderer/src/utils/voices'
 
 const globals = globalThis as { window?: unknown }
 let stored: Map<string, string>
@@ -85,6 +93,15 @@ describe('settings of this machine', () => {
       stored.set('voice-calendar-device', damaged)
       assert.deepEqual(deviceSettings(), DEFAULT_DEVICE_SETTINGS, damaged)
     }
+  })
+
+  it('forget where older versions showed the list of conversations, and keep the folded cards', () => {
+    stored.set('voice-calendar-device', JSON.stringify({ sidebar: false, folded: ['agenda'] }))
+    assert.deepEqual(deviceSettings(), { ...DEFAULT_DEVICE_SETTINGS, folded: ['agenda'] })
+    assert.equal(Object.hasOwn(deviceSettings(), 'sidebar'), false)
+    saveDeviceSettings({ chimes: false })
+    const kept = JSON.parse(stored.get('voice-calendar-device') ?? '{}')
+    assert.deepEqual([kept.sidebar, kept.folded, kept.chimes], [undefined, ['agenda'], false])
   })
 
   it('are the same object until something changes, and tell who listens', () => {
@@ -392,6 +409,57 @@ describe('voices to choose from', () => {
     assert.deepEqual(languagePatch('en', null, voices), { language: 'en' })
     // The list could not be read: the server finds a voice for the language by itself.
     assert.deepEqual(languagePatch('en', 'vi_VN-vais', null), { language: 'en' })
+  })
+})
+
+describe('what reads the answers aloud', () => {
+  const piper = [
+    { id: 'vi_VN-vais', name: 'VAIS', lang: 'vi_VN', isDefault: true },
+    { id: 'en_US-amy', name: 'Amy', lang: 'en_US' }
+  ]
+  // The server's own default comes first among Gemini's voices; Piper's default stays the one of the list.
+  const voices = [
+    ...piper,
+    { id: 'gemini-kore', name: 'Kore (nữ, rõ ràng)', lang: 'vi-VN' },
+    { id: 'gemini-puck', name: 'Puck (nam, vui vẻ)', lang: 'vi-VN' }
+  ]
+
+  it('is Gemini exactly when one of its voices is saved; no saved voice is Piper', () => {
+    assert.equal(engineOf(null), 'piper')
+    assert.equal(engineOf('vi_VN-vais'), 'piper')
+    assert.equal(engineOf('gemini-puck'), 'gemini')
+  })
+
+  it('offers its own voices only: those of Piper that speak the language, all of Gemini', () => {
+    const ids = (engine: 'piper' | 'gemini', lang: 'vi' | 'en' | 'zh'): string[] =>
+      voicesOfEngine(voices, engine, lang).map(({ id }) => id)
+    assert.deepEqual(ids('piper', 'vi'), ['vi_VN-vais'])
+    assert.deepEqual(ids('piper', 'en'), ['en_US-amy'])
+    assert.deepEqual(ids('piper', 'zh'), [])
+    assert.deepEqual(ids('gemini', 'zh'), ['gemini-kore', 'gemini-puck'])
+    assert.deepEqual(voicesOfEngine(piper, 'gemini', 'vi'), [])
+  })
+
+  it("is changed by saving Piper's default voice, or the first of Gemini's: the server's default", () => {
+    assert.deepEqual(enginePatch('piper', voices), { ttsVoiceId: null })
+    assert.deepEqual(enginePatch('piper', []), { ttsVoiceId: null })
+    assert.deepEqual(enginePatch('gemini', voices), { ttsVoiceId: 'gemini-kore' })
+    // Nothing of Gemini's to save.
+    assert.equal(enginePatch('gemini', piper), null)
+  })
+
+  it('can be Gemini only with a key, on a server that offers its voices', () => {
+    assert.equal(geminiState(true, voices), 'ready')
+    assert.equal(geminiState(false, piper), 'no-key')
+    // The key is gone, the list is not read again yet.
+    assert.equal(geminiState(false, voices), 'no-key')
+    assert.equal(geminiState(true, piper), 'off')
+    // The server offers Gemini's voices to those with a key only: while the key is not known, the list tells.
+    assert.equal(geminiState(null, voices), 'ready')
+    assert.equal(geminiState(null, piper), null)
+    assert.equal(geminiState(true, null), null)
+    // No key: Gemini cannot be chosen, even before the list is read or when it failed to load.
+    assert.equal(geminiState(false, null), 'no-key')
   })
 })
 

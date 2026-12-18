@@ -2,11 +2,13 @@ import { Activity, useEffect, useId, useState, type KeyboardEvent } from 'react'
 import type { UserSettings } from '../../../../shared/backend'
 import type { AppInfoDTO, AuthStatusDTO, CalendarStatusDTO } from '../../../../shared/ipc'
 import { useAccountSettings } from '../../hooks/useAccountSettings'
+import { useLlmKeys } from '../../hooks/useLlmKeys'
 import { useLoad } from '../../hooks/useLoad'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
 import { useText } from '../../hooks/useText'
 import type { WakePhrase } from '../../hooks/useWakePhrase'
 import { defaultTtsService } from '../../services/tts/ttsService'
+import { keyOf } from '../../utils/llmKeys'
 import { isGeminiVoice, readVoices } from '../../utils/voices'
 import { WorkspaceDialog } from '../WorkspaceDialog'
 import { AboutTab } from './AboutTab'
@@ -59,6 +61,8 @@ interface SettingsDialogProps {
   onStartTour: () => void
   /** Runs for every account setting the server has taken. */
   onSettingsSaved: (patch: Partial<UserSettings>) => void
+  /** Opened to choose a model: the AI tab shows its guide to one, also when there is a model already. */
+  aiGuide?: boolean
 }
 
 export function SettingsDialog({
@@ -72,11 +76,15 @@ export function SettingsDialog({
   shortcutActive,
   actions,
   onStartTour,
-  onSettingsSaved
+  onSettingsSaved,
+  aiGuide = false
 }: SettingsDialogProps): React.JSX.Element {
   const { app, settings: t } = useText()
   const { account, status, retry } = useAccountSettings(onSettingsSaved)
   const { state: voices, retry: reloadVoices } = useLoad(readVoices)
+  // Here, as the tabs stay as they were while hidden: a copy of its own in one of them would not hear of changes.
+  const keys = useLlmKeys()
+  const hasGeminiKey = keys.status ? keyOf(keys.status, 'gemini')?.configured === true : null
   const { state: appInfo } = useLoad(readAppInfo)
   const info = appInfo.status === 'ready' ? appInfo.value : null
   const windowControls = info?.windowControls === true
@@ -101,6 +109,12 @@ export function SettingsDialog({
     onTabChange(next)
   }
 
+  /** Another tab, asked for from inside one: the keyboard goes along with it. */
+  function openTab(next: SettingsTab): void {
+    show(next)
+    document.getElementById(tabId(next))?.focus()
+  }
+
   function onKeyDown(event: KeyboardEvent): void {
     const step = NEXT_TAB[event.key]
     let index: number
@@ -113,7 +127,10 @@ export function SettingsDialog({
     document.getElementById(tabId(TABS[index]))?.focus()
   }
 
-  /** Gemini's voices come and go with its key. */
+  /**
+   * Gemini's voices come and go with its key. A saved key changes no voice: Gemini reads only once it is chosen in the
+   * Sound tab. Without the key a chosen Gemini voice gives way to Piper.
+   */
   function geminiKeyChanged(saved: boolean): void {
     reloadVoices()
     void defaultTtsService.reinitialize()
@@ -131,11 +148,19 @@ export function SettingsDialog({
       />
     ),
     appearance: () => <AppearanceTab />,
-    speech: () => <SpeechTab account={account} voices={voices} onReloadVoices={reloadVoices} />,
+    speech: () => (
+      <SpeechTab
+        account={account}
+        voices={voices}
+        hasGeminiKey={hasGeminiKey}
+        onReloadVoices={reloadVoices}
+        onOpenTab={openTab}
+      />
+    ),
     microphone: () => (
       <MicrophoneTab wake={wake} windowControls={windowControls} shortcutActive={shortcutActive} />
     ),
-    ai: () => <AiTab onGeminiKey={geminiKeyChanged} />,
+    ai: () => <AiTab keys={keys} onGeminiKey={geminiKeyChanged} guide={aiGuide} />,
     calendar: () => (
       <CalendarTab
         account={account}

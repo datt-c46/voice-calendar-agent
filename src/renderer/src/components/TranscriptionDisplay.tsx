@@ -14,7 +14,6 @@ interface TranscriptionDisplayProps {
   language?: string
   agentResult: AgentExecutionResult | null
   isAssistantSpeaking?: boolean
-  ttsWarning?: string | null
   ttsProgress?: TTSQueueProgress
   onStopSpeaking?: () => void
   onSpeakAgain?: () => void
@@ -51,7 +50,6 @@ export const TranscriptionDisplay: React.FC<TranscriptionDisplayProps> = ({
   language,
   agentResult,
   isAssistantSpeaking,
-  ttsWarning,
   ttsProgress,
   onStopSpeaking,
   onSpeakAgain,
@@ -140,10 +138,6 @@ export const TranscriptionDisplay: React.FC<TranscriptionDisplayProps> = ({
             )}
           </span>
         </div>
-      )}
-
-      {agentResult && ttsWarning && (
-        <div className="notice notice-warn transcription-tts-warning">{ttsWarning}</div>
       )}
 
       {showDetails && hasDetails && (

@@ -22,9 +22,13 @@ export function VoiceStatusCard({
 }: VoiceStatusCardProps): React.JSX.Element {
   const { voice: t } = useText()
   const fold = useFold('voice')
-  const { vadState, audioLevel, error, agentResult, ttsWarning } = voice
+  const { vadState, audioLevel, error, agentResult, ttsWarning, ttsFallback } = voice
   const microphoneOn = !['idle', 'initializing', 'error'].includes(vadState)
   const level = Math.round(Math.min(Math.max(audioLevel, 0), 1) * 100)
+  // Why Piper read an answer instead of Gemini is told after a typed command too; a voice of the system that lacks the
+  // language matters once a spoken command is answered.
+  const ttsNotice =
+    !signedOut && ttsWarning && (ttsFallback !== null || agentResult) ? ttsWarning : null
 
   return (
     <section className={`voice-card${fold.folded ? ' is-folded' : ''}`} aria-label={t.status}>
@@ -59,7 +63,7 @@ export function VoiceStatusCard({
 
       {/* Always present, so the TTS fallback warning shown below is also announced. */}
       <div className="sr-only" role="status" aria-live="polite">
-        {agentResult && ttsWarning ? ttsWarning : ''}
+        {ttsNotice ?? ''}
       </div>
 
       {!fold.folded && (
@@ -72,12 +76,15 @@ export function VoiceStatusCard({
           language={voice.transcriptionLanguage}
           agentResult={agentResult}
           isAssistantSpeaking={voice.isAssistantSpeaking}
-          ttsWarning={ttsWarning}
           ttsProgress={voice.ttsProgress}
           onStopSpeaking={voice.stopSpeaking}
           onSpeakAgain={() => void voice.speakResponse()}
           onClear={voice.clearTranscription}
         />
+      )}
+
+      {!fold.folded && ttsNotice && (
+        <div className="notice notice-warn transcription-tts-warning">{ttsNotice}</div>
       )}
     </section>
   )

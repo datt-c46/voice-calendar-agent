@@ -26,6 +26,55 @@ export function languagePatch(
   return speaks ? { language } : { language, ttsVoiceId: null }
 }
 
+/** What reads the answers aloud: Piper, the server's own voices, or Gemini with the user's own key. */
+export const TTS_ENGINES = ['piper', 'gemini'] as const
+export type TtsEngine = (typeof TTS_ENGINES)[number]
+
+/** Gemini exactly when one of its voices is saved; no saved voice is Piper's default one. */
+export const engineOf = (ttsVoiceId: string | null): TtsEngine =>
+  ttsVoiceId !== null && isGeminiVoice(ttsVoiceId) ? 'gemini' : 'piper'
+
+/** The voices of one engine that speak the language. */
+export function voicesOfEngine(
+  voices: PiperVoiceModelInfo[],
+  engine: TtsEngine,
+  language: Lang
+): PiperVoiceModelInfo[] {
+  return voicesFor(voices, language).filter((voice) => engineOf(voice.id) === engine)
+}
+
+/**
+ * What to save for another engine: Piper's default voice, or the first of Gemini's (the server's default one). null:
+ * the list has none of Gemini's.
+ */
+export function enginePatch(
+  engine: TtsEngine,
+  voices: PiperVoiceModelInfo[]
+): Pick<UserSettings, 'ttsVoiceId'> | null {
+  if (engine === 'piper') return { ttsVoiceId: null }
+  const first = voices.find((voice) => isGeminiVoice(voice.id))
+  return first ? { ttsVoiceId: first.id } : null
+}
+
+/** Whether Gemini can be chosen: `no-key`: the user has no Gemini key; `off`: the server does not offer its voices. */
+export type GeminiState = 'ready' | 'no-key' | 'off'
+
+/**
+ * The server lists Gemini's voices only to users with a key, so while the key is not known (null) the list tells.
+ * Without a key it is 'no-key' whatever the list, also before it is read or when it failed to load. null: not known yet.
+ */
+export function geminiState(
+  hasKey: boolean | null,
+  voices: PiperVoiceModelInfo[] | null
+): GeminiState | null {
+  if (hasKey === false) return 'no-key'
+  if (voices === null) return null
+  const offered = voices.some((voice) => isGeminiVoice(voice.id))
+  if (hasKey === null) return offered ? 'ready' : null
+  if (!hasKey) return 'no-key'
+  return offered ? 'ready' : 'off'
+}
+
 /** The list without entries a menu cannot show. */
 export async function readVoices(): Promise<PiperVoiceModelInfo[]> {
   const voices = await window.api.getPiperVoices()

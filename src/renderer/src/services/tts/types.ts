@@ -1,3 +1,5 @@
+import type { TtsFallback } from '../../../../shared/backend'
+
 export type TTSState = 'idle' | 'queued' | 'speaking' | 'completed' | 'cancelled' | 'error'
 
 export interface TTSVoice {
@@ -16,8 +18,11 @@ export interface SpeakOptions {
   lang?: string // Preferred language code (e.g. 'vi-VN')
   /** Output device; empty: the system's default one. */
   speakerId?: string
-  /** The server voice that really spoke: it may differ from the one saved in the settings. */
-  onVoice?: (voiceId: string) => void
+  /**
+   * The server voice that really spoke: it may differ from the one saved in the settings. `fallback`: why Piper spoke
+   * instead of the chosen Gemini voice.
+   */
+  onVoice?: (voiceId: string, fallback?: TtsFallback) => void
   onStart?: () => void
   onEnd?: () => void
   onError?: (err: Error) => void
@@ -59,6 +64,8 @@ export interface TTSStatus {
   selectedVoice: TTSVoice | null
   speaksLanguage: boolean
   warning: string | null
+  /** Why the last text was read by Piper instead of the chosen Gemini voice; `warning` says it in words. */
+  fallback?: TtsFallback | null
   error: string | null
   latencyMs: number | null
   progress?: TTSQueueProgress

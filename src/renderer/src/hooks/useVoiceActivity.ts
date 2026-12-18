@@ -17,6 +17,7 @@ import { IdleClock } from '../utils/idleClock'
 import { deviceSettings } from '../utils/deviceSettings'
 import { END_OF_SPEECH_PAUSE_MS } from '../../../shared/speech'
 import type { AgentCommandResult, LocalSpeechResult } from '../../../shared/ipc'
+import type { TtsFallback } from '../../../shared/backend'
 
 export type VadState =
   | 'idle'
@@ -90,6 +91,8 @@ export interface UseVoiceActivityReturn {
   clearTranscription: () => void
   isAssistantSpeaking: boolean
   ttsWarning: string | null
+  /** Piper read the last answer instead of the chosen Gemini voice, for this reason; `ttsWarning` says it. */
+  ttsFallback: TtsFallback | null
   ttsProgress?: TTSQueueProgress
   stopSpeaking: () => void
   speakResponse: (text?: string) => Promise<void>
@@ -116,6 +119,7 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
   // TTS State & Feedback Loop Prevention
   const [isAssistantSpeaking, setIsAssistantSpeaking] = useState<boolean>(false)
   const [ttsWarning, setTtsWarning] = useState<string | null>(null)
+  const [ttsFallback, setTtsFallback] = useState<TtsFallback | null>(null)
   const [ttsProgress, setTtsProgress] = useState<TTSQueueProgress | undefined>(undefined)
   const isAssistantSpeakingRef = useRef<boolean>(false)
   const assistantCooldownUntilRef = useRef<number>(0)
@@ -136,6 +140,7 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
     const unsub = defaultTtsService.subscribe((ttsStatus) => {
       setIsAssistantSpeaking(ttsStatus.isSpeaking)
       setTtsWarning(ttsStatus.warning)
+      setTtsFallback(ttsStatus.fallback ?? null)
       setTtsProgress(ttsStatus.progress)
 
       if (isAssistantSpeakingRef.current && !ttsStatus.isSpeaking) {
@@ -656,6 +661,7 @@ export function useVoiceActivity(options?: UseVoiceActivityOptions): UseVoiceAct
     clearTranscription,
     isAssistantSpeaking,
     ttsWarning,
+    ttsFallback,
     ttsProgress,
     stopSpeaking,
     speakResponse

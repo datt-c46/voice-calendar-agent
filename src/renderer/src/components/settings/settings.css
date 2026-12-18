@@ -347,6 +347,28 @@ select.settings-control {
   cursor: pointer;
 }
 
+/* A few words under a choice say what it is. */
+.settings-choices label:has(small) {
+  padding-block: 6px;
+  line-height: 1.3;
+}
+
+.settings-choices small {
+  font-size: 12px;
+  font-weight: 400;
+}
+
+/* What cannot be chosen now looks like a disabled field; the hint of the row says why. */
+.settings-choices label:has(:disabled:not(:checked)) {
+  background: var(--surface-muted);
+  color: var(--text-soft);
+  cursor: not-allowed;
+}
+
+.settings-choices input:disabled {
+  cursor: not-allowed;
+}
+
 .settings-slider {
   display: flex;
   align-items: center;

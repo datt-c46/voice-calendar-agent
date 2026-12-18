@@ -161,21 +161,29 @@ export function SelectRow({
   )
 }
 
-/** A few short choices, all visible at once. */
+/** A few short choices, all visible at once. One that cannot be taken now is disabled, and the hint says why. */
 export function ChoiceRow<T extends string | number>({
   value,
   options,
   onChange,
+  below,
   ...texts
 }: RowTexts & {
   value: T
-  options: ReadonlyArray<{ value: T; label: string }>
+  /** `about`: a few words under the label. */
+  options: ReadonlyArray<{ value: T; label: string; about?: string; disabled?: boolean }>
   onChange: (value: T) => void
+  below?: ReactNode
 }): React.JSX.Element {
   const id = useId()
   return (
-    <Row {...texts} id={id}>
-      <div className="settings-choices" role="radiogroup" aria-labelledby={`${id}-label`}>
+    <Row {...texts} id={id} below={below}>
+      <div
+        className="settings-choices"
+        role="radiogroup"
+        aria-labelledby={`${id}-label`}
+        aria-describedby={hintId(id, texts.hint)}
+      >
         {options.map((item) => (
           <label key={item.value}>
             <input
@@ -183,9 +191,11 @@ export function ChoiceRow<T extends string | number>({
               name={id}
               value={item.value}
               checked={item.value === value}
+              disabled={item.disabled}
               onChange={() => onChange(item.value)}
             />
             <span>{item.label}</span>
+            {item.about && <small>{item.about}</small>}
           </label>
         ))}
       </div>

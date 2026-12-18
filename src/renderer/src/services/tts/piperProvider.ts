@@ -132,7 +132,7 @@ export class PiperTtsProvider implements ITextToSpeechProvider {
         await soundsOver()
         if (generation !== this.generation) return // stopped while synthesizing
         if (!result?.audioBase64) throw new Error('Piper TTS returned empty audio payload.')
-        options?.onVoice?.(result.voiceId)
+        options?.onVoice?.(result.voiceId, result.fallback)
         this.lastVoiceId = result.voiceId ?? ''
         await this.play(result, options)
         if (generation !== this.generation) return

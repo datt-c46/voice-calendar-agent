@@ -9,6 +9,7 @@ import { deviceSettings } from '../../utils/deviceSettings'
 import { TTSQueue } from './ttsQueue'
 import { SpeakOptions, SpeakStreamOptions, TTSStatus, TTSVoice } from './types'
 import { IResponseStream } from '../streaming/types'
+import type { TtsFallback } from '../../../../shared/backend'
 
 export type TTSStatusListener = (status: TTSStatus) => void
 
@@ -40,6 +41,8 @@ export class TextToSpeechService {
   private selectedVoice: TTSVoice | null = null
   private speaksLanguage = false
   private warning: string | null = null
+  /** Why the last text was read by Piper instead of the chosen Gemini voice; `warning` says it. */
+  private fallback: TtsFallback | null = null
   private error: string | null = null
   private latencyMs: number | null = null
   private listeners: Set<TTSStatusListener> = new Set()
@@ -156,6 +159,7 @@ export class TextToSpeechService {
     const server = this.provider.id === 'piper-tts'
     this.speaksLanguage = server || selection.speaksLanguage
     this.warning = server ? null : selection.warning
+    this.fallback = null
 
     console.log(
       `[TTS] Selected voice: ${this.selectedVoice?.name || 'none'} (${this.selectedVoice?.lang || 'none'}). speaks the language: ${this.speaksLanguage}`
@@ -188,7 +192,8 @@ export class TextToSpeechService {
       ...chosenSound(),
       ...options,
       voice: options?.voice || this.selectedVoice,
-      lang: options?.lang || texts().voiceLocale
+      lang: options?.lang || texts().voiceLocale,
+      onVoice: this.voiceHeard(options?.onVoice)
     }
 
     try {
@@ -218,7 +223,8 @@ export class TextToSpeechService {
       ...chosenSound(),
       ...options,
       voice: options?.voice || this.selectedVoice,
-      lang: options?.lang || texts().voiceLocale
+      lang: options?.lang || texts().voiceLocale,
+      onVoice: this.voiceHeard(options?.onVoice)
     }
 
     try {
@@ -229,6 +235,30 @@ export class TextToSpeechService {
       this.error = errMsg
       this.notifyListeners()
     }
+  }
+
+  /**
+   * Hears of each voice that spoke. When Piper stood in for the chosen Gemini voice the warning says why, until the
+   * chosen voice speaks again.
+   */
+  private voiceHeard(onVoice?: SpeakOptions['onVoice']): NonNullable<SpeakOptions['onVoice']> {
+    return (voiceId, fallback) => {
+      const reason = fallback ?? null
+      if (reason !== this.fallback) {
+        this.fallback = reason
+        this.warning = reason ? texts().settings.speech.fallback[reason] : null
+        this.notifyListeners()
+      }
+      onVoice?.(voiceId, fallback)
+    }
+  }
+
+  /** Forgets why Piper stood in for Gemini: it was about another account, or another voice. */
+  public clearFallback(): void {
+    if (this.fallback === null) return
+    this.fallback = null
+    this.warning = null
+    this.notifyListeners()
   }
 
   /**
@@ -262,6 +292,7 @@ export class TextToSpeechService {
       selectedVoice: this.selectedVoice,
       speaksLanguage: this.speaksLanguage,
       warning: this.warning,
+      fallback: this.fallback,
       error: this.error || queueStatus.error,
       latencyMs: this.latencyMs,
       progress: queueStatus.progress,
