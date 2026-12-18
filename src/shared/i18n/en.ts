@@ -65,8 +65,7 @@ export const en: Messages = {
     sendFailed: (reason) => `Your request could not be sent: ${reason}`,
     failed: (reason) => `Something went wrong: ${reason}`,
     settings: 'Settings',
-    close: 'Close panel',
-    side: 'Voice, your calendar and sample commands'
+    close: 'Close panel'
   },
   header: {
     unreachable: 'Cannot reach the server',
@@ -75,6 +74,7 @@ export const en: Messages = {
     server: (url) => `Server: ${url}`,
     tools: 'Tools',
     conversations: 'List of conversations',
+    conversationsShort: 'Conversations',
     settings: 'Settings',
     toLight: 'Switch to the light theme',
     toDark: 'Switch to the dark theme',
@@ -306,7 +306,7 @@ export const en: Messages = {
   },
   agenda: {
     title: 'Your calendar',
-    upcoming: 'Coming up',
+    groups: { thisWeek: 'This week', thisMonth: 'This month', later: 'Later' },
     recent: 'Recently',
     loading: 'Loading your calendar…',
     empty: 'Nothing coming up.',
@@ -473,6 +473,16 @@ export const en: Messages = {
         title: 'Welcome!',
         text: 'This is your calendar assistant. Say or type what you need, and it adds, changes and looks up events for you. Just follow the light on the screen, it takes about a minute.'
       },
+      model: {
+        title: 'Choose the AI',
+        text: 'First, choose the AI for the assistant. Click Settings, the button that is lit.',
+        cloud: (name) =>
+          `The assistant uses ${name}, an AI online. You can change it in Settings, under AI.`,
+        local: (name) =>
+          `The assistant uses ${name}, an AI that runs on this computer. You can change it in Settings, under AI.`,
+        noRuntime: (name) =>
+          `The assistant has ${name} chosen, but Ollama is not running on this computer, so this AI cannot answer yet. Click Settings, the button that is lit, and under AI open Ollama or choose Cloud.`
+      },
       sample: {
         title: 'Ask in one sentence',
         text: 'Ask the assistant in your own words. Click the example that is lit to try it.'
@@ -510,11 +520,11 @@ export const en: Messages = {
       },
       agenda: {
         title: 'Your calendar',
-        text: 'Upcoming and recent events are here. Click one to see or change it.'
+        text: 'Your calendar is here, grouped into this week, this month and later. Recent events are at the end. Click one to see or change it.'
       },
       conversations: {
         title: 'Your conversations',
-        text: 'Earlier conversations are kept here. You can open one again and go on with it.'
+        text: 'Whenever you need them, press this button to see your earlier conversations. You can open one again and go on with it.'
       },
       settings: {
         title: 'Settings',
@@ -628,8 +638,27 @@ export const en: Messages = {
         never: 'Never'
       },
       voiceTitle: 'Voice and sound',
+      engine: {
+        label: 'Speech engine',
+        names: { piper: 'Piper', gemini: 'Gemini' },
+        about: { piper: 'Built in, free', gemini: 'Uses your API key' },
+        toGoogle:
+          'What is read aloud is sent to Google and counts towards the quota of the Gemini key.',
+        noKey: 'Needs a Gemini API key. Add one in the AI tab.',
+        addKey: 'Open the AI tab',
+        off: 'This server has not turned on the voices of Gemini.',
+        noPiper: 'The server has no Piper voice installed.',
+        chosenNoKey: 'Gemini is chosen but there is no key, so Piper reads for now.',
+        spokeBy: (engine: string): string => `Read by ${engine}.`
+      },
+      fallback: {
+        'no-key': 'Piper read instead of Gemini: there is no Gemini API key.',
+        quota: 'Piper read instead of Gemini: the Gemini key has run out of quota.',
+        refused: 'Piper read instead of Gemini: Google did not accept the Gemini key.',
+        unavailable: 'Piper read instead of Gemini: Gemini could not read it.'
+      },
       voice: 'Voice',
-      defaultVoice: 'Default voice of the server',
+      defaultVoice: 'Default voice (Piper)',
       savedVoice: (id: string): string => `Saved voice: ${id}`,
       voicesLoading: 'Loading the voices…',
       voicesFailed: 'The voices could not be loaded.',
@@ -709,6 +738,39 @@ export const en: Messages = {
       shortcutTaken: 'Another application uses this shortcut. Please choose another one.'
     },
     ai: {
+      guide: {
+        title: 'Choose an AI for the assistant',
+        about:
+          'The assistant needs an AI to understand what you say. Cloud runs online and needs a free key. Local runs on this computer without a key, but the computer has to be strong enough.',
+        cloud: {
+          title: 'Get a free Gemini API key',
+          open: 'Open Google AI Studio',
+          steps: {
+            open: 'Open the Google AI Studio page.',
+            signIn:
+              'Sign in with your Google account. On your first visit, accept the terms of Google.',
+            create:
+              'Click “Create API key” at the top right. If the list already has a key, use that one.',
+            copy: 'Click the copy icon next to the key.'
+          },
+          pictures: {
+            open: 'Picture: click the button here and Google AI Studio opens in your browser.',
+            signIn: 'Picture: choose your Google account, then accept the terms.',
+            create: 'Picture: the Create API key button at the top right of the API Keys page.',
+            copy: 'Picture: the copy icon at the end of the row of the key.'
+          },
+          callout: 'Click here',
+          paste: 'Paste the key here',
+          pasteHint: (save: string): string => `Paste the key here, then click ${save}`,
+          notesTitle: 'Good to know',
+          notes: {
+            wait: 'A new key may need about a minute before it works. If it is refused, wait a moment and try again.',
+            privacy: 'On the free tier, Google may use what you send to improve its products.',
+            account:
+              'School or work accounts may not be allowed to create keys. Use a personal Gmail account then.'
+          }
+        }
+      },
       engine: {
         title: 'The model that answers you',
         cloud: 'Cloud',
@@ -742,7 +804,7 @@ export const en: Messages = {
       stored: (provider: string): string =>
         `The key is checked with ${provider}, encrypted on the server and never shown again. Messages and answers are sent to ${provider} and count towards the quota of the key; so are the messages of earlier conversations, to give them titles. The LLM does not get what is on your calendar.`,
       geminiVoices:
-        'This key also unlocks the voices of Gemini; with one of them, what is read aloud is sent to Google too.',
+        'Saving the key does not change the voice. To hear Gemini, choose it in the Sound tab; then what is read aloud is sent to Google too.',
       saveKey: 'Save key',
       replaceKey: 'Replace key',
       checking: 'Checking the key…',
@@ -800,7 +862,7 @@ export const en: Messages = {
           'download-failed':
             'The download did not finish. Download again to continue where it stopped.'
         },
-        on: 'Short, clear commands are answered at once. Anything said more freely, and small talk, goes to the model: a few seconds with a graphics card, much longer without.',
+        on: 'Everything you say is read by this model: a few seconds with a graphics card, much longer without. Only answers to a question the assistant is waiting on (such as yes or no) and quick corrections of an event just made (such as “sorry, 4 pm”) are handled at once.',
         memory: {
           loaded: 'In use, and ready in memory.',
           loading: 'In use, being read into memory…',
@@ -809,7 +871,8 @@ export const en: Messages = {
         off: 'Downloaded.',
         use: 'Use',
         useModel: (model: string): string => `Use ${model}`,
-        instead: 'The local model is in use. Choose Cloud at the top to use the online LLM.',
+        instead:
+          'The local model is in use. Choose Cloud under “The model that answers you” to use the online LLM.',
         test: (model: string): string => `Try ${model}`,
         testHint: 'Asks the model one short question on this computer, also while you use Cloud.',
         testRun: 'Try it',
@@ -826,6 +889,41 @@ export const en: Messages = {
           `Deleting ${model} frees about ${size}. Other applications that use the same Ollama lose this model too.`,
         removeButton: 'Delete model',
         removeFailed: 'The model could not be deleted. Please try again.'
+      },
+      hardware: {
+        checking: 'Checking this computer…',
+        failed: 'The hardware of this computer could not be read.',
+        machine: (ram: string, cpu: string, gpu: string, disk: string): string =>
+          `This computer has RAM: ${ram}, CPU: ${cpu}, ${gpu}, free disk space: ${disk}.`,
+        unknown: 'not known',
+        threads: (count: string): string => `${count} threads`,
+        gpu: (name: string, memory: string): string => `${name} graphics card (${memory})`,
+        someGpu: (memory: string): string => `a graphics card (${memory})`,
+        gpuMemoryUnknown: 'memory not known',
+        gpuShared: 'shares the RAM',
+        noGpu: 'no dedicated graphics card',
+        gpuUnknown: 'graphics card not known',
+        fitFor: 'On this computer:',
+        fit: {
+          good: 'Good fit',
+          slow: 'Runs, but slowly',
+          'too-weak': 'Not enough RAM',
+          'no-room': 'Not enough disk space',
+          unknown: 'Not known'
+        },
+        fits: 'How well each model suits this computer',
+        recommended: 'Best for this computer',
+        installed: (model: string): string => `${model} is already on this computer.`,
+        inUse: (model: string): string => `${model} is in use.`,
+        downloading: (model: string, percent: number): string =>
+          `Downloading ${model}: ${percent}%.`,
+        tooWeak: 'This computer is not powerful enough to run AI on it. Better use Cloud.',
+        useCloud: 'Use Cloud',
+        slow: 'This computer has no graphics card strong enough, so the AI runs on the CPU: each answer may take 10 to 20 seconds. Cloud is faster.',
+        noRoom: (free: string, need: string): string =>
+          `Only ${free} is free on the disk, which is not enough for any model: it takes at least ${need}. Please free up some space.`,
+        noRuntime:
+          'Ollama, the free program that runs AI on this computer, is not running. Open Ollama, or download and install it if this computer does not have it; this section notices it by itself.'
       }
     },
     calendar: {

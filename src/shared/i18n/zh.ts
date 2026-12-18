@@ -58,8 +58,7 @@ export const zh: Messages = {
     sendFailed: (reason) => `发送请求时出错：${reason}`,
     failed: (reason) => `出错了：${reason}`,
     settings: '设置',
-    close: '关闭面板',
-    side: '语音、你的日程和示例指令'
+    close: '关闭面板'
   },
   header: {
     unreachable: '无法连接服务器',
@@ -68,6 +67,7 @@ export const zh: Messages = {
     server: (url) => `服务器：${url}`,
     tools: '工具',
     conversations: '对话列表',
+    conversationsShort: '对话',
     settings: '设置',
     toLight: '切换到浅色主题',
     toDark: '切换到深色主题',
@@ -291,7 +291,7 @@ export const zh: Messages = {
   },
   agenda: {
     title: '你的日程',
-    upcoming: '即将到来',
+    groups: { thisWeek: '本周', thisMonth: '本月', later: '以后' },
     recent: '最近结束',
     loading: '正在加载日程…',
     empty: '暂时没有即将到来的日程。',
@@ -449,6 +449,15 @@ export const zh: Messages = {
         title: '欢迎！',
         text: '这是你的日历助手。说话或者打字都行，助手会帮你安排、修改和查看日程。请跟着屏幕上发亮的地方操作，大约只需一分钟。'
       },
+      model: {
+        title: '为助手选择 AI',
+        text: '首先，请为助手选择 AI。请点击发亮的设置按钮。',
+        cloud: (name) => `助手正在使用 ${name}，这是一个在线 AI。可以在设置的 AI 模型页中更改。`,
+        local: (name) =>
+          `助手正在使用 ${name}，这是一个在本机运行的 AI。可以在设置的 AI 模型页中更改。`,
+        noRuntime: (name) =>
+          `助手已选择 ${name}，但本机的 Ollama 尚未运行，所以这个 AI 还无法回答。请点击发亮的设置按钮，在 AI 模型页中打开 Ollama 或选择云端。`
+      },
       sample: {
         title: '一句话就行',
         text: '想做什么，直接告诉助手就行。请点击发亮的例子试一试。'
@@ -485,11 +494,11 @@ export const zh: Messages = {
       },
       agenda: {
         title: '你的日程',
-        text: '即将到来和刚过去的日程都在这里。点击一个就能查看或修改。'
+        text: '你的日程在这里，分为本周、本月和以后。刚过去的日程在最后。点击一个就能查看或修改。'
       },
       conversations: {
         title: '你的对话',
-        text: '以前的对话都保存在这里，可以重新打开并继续。'
+        text: '需要时，点击这个按钮就能查看以前的对话，还可以重新打开一个并继续。'
       },
       settings: {
         title: '设置',
@@ -601,8 +610,26 @@ export const zh: Messages = {
         never: '不朗读'
       },
       voiceTitle: '语音与声音',
+      engine: {
+        label: '朗读引擎',
+        names: { piper: 'Piper', gemini: 'Gemini' },
+        about: { piper: '内置，免费', gemini: '使用您的 API 密钥' },
+        toGoogle: '朗读的内容会发送给 Google，并计入 Gemini 密钥的配额。',
+        noKey: '需要 Gemini API 密钥。请在“AI 模型”标签页中添加。',
+        addKey: '打开“AI 模型”标签页',
+        off: '此服务器尚未启用 Gemini 语音。',
+        noPiper: '服务器尚未安装 Piper 语音。',
+        chosenNoKey: '已选择 Gemini，但还没有密钥，所以暂时由 Piper 朗读。',
+        spokeBy: (engine: string): string => `刚才由 ${engine} 朗读。`
+      },
+      fallback: {
+        'no-key': '由 Piper 代替 Gemini 朗读：还没有 Gemini API 密钥。',
+        quota: '由 Piper 代替 Gemini 朗读：Gemini 密钥的配额已用完。',
+        refused: '由 Piper 代替 Gemini 朗读：Google 不接受这个 Gemini 密钥。',
+        unavailable: '由 Piper 代替 Gemini 朗读：Gemini 无法朗读。'
+      },
       voice: '朗读语音',
-      defaultVoice: '服务器默认语音',
+      defaultVoice: '默认语音（Piper）',
       savedVoice: (id: string): string => `已保存的语音：${id}`,
       voicesLoading: '正在加载语音列表…',
       voicesFailed: '无法加载语音列表。',
@@ -679,6 +706,36 @@ export const zh: Messages = {
       shortcutTaken: '其他应用正在使用这个快捷键，请换一个。'
     },
     ai: {
+      guide: {
+        title: '为助手选择 AI',
+        about:
+          '助手需要一个 AI 来理解您说的话。云端在网上运行，需要一个免费的密钥。本地直接在本机运行，无需密钥，但电脑要足够强。',
+        cloud: {
+          title: '免费获取 Gemini API 密钥',
+          open: '打开 Google AI Studio',
+          steps: {
+            open: '打开 Google AI Studio 页面。',
+            signIn: '用您的 Google 账号登录。第一次访问时，请同意 Google 的条款。',
+            create: '点击右上角的“Create API key”。如果列表里已经有密钥，直接用它即可。',
+            copy: '点击密钥旁边的复制图标。'
+          },
+          pictures: {
+            open: '示意图：点击这里的按钮，浏览器会打开 Google AI Studio。',
+            signIn: '示意图：选择您的 Google 账号，然后同意条款。',
+            create: '示意图：API Keys 页面右上角的 Create API key 按钮。',
+            copy: '示意图：密钥所在行末尾的复制图标。'
+          },
+          callout: '点击这里',
+          paste: '在这里粘贴密钥',
+          pasteHint: (save: string): string => `把密钥粘贴到这里，然后点击“${save}”`,
+          notesTitle: '注意',
+          notes: {
+            wait: '新密钥可能要等大约 1 分钟才能使用。如果被拒绝，请稍等片刻再试。',
+            privacy: '使用免费版时，Google 可能会用您发送的内容来改进其产品。',
+            account: '学校或公司的账号可能无权创建密钥，这时请使用个人 Gmail 账号。'
+          }
+        }
+      },
       engine: {
         title: '回答您的模型',
         cloud: '云端',
@@ -709,7 +766,8 @@ export const zh: Messages = {
       recognized: (provider: string): string => `这是 ${provider} 的密钥，已自动选择 ${provider}。`,
       stored: (provider: string): string =>
         `密钥会向 ${provider} 验证，在服务器上加密保存，且不再显示。消息和回答会发送给 ${provider}，并计入此密钥的配额；为了给以前的对话生成标题，其中的消息也会发送。LLM 不会收到您日历中已有的内容。`,
-      geminiVoices: '此密钥还可以使用 Gemini 的语音；使用时，朗读的内容也会发送给 Google。',
+      geminiVoices:
+        '保存密钥不会更改朗读语音。若要使用 Gemini 的语音，请在“声音”标签页中选择 Gemini；之后朗读的内容也会发送给 Google。',
       saveKey: '保存密钥',
       replaceKey: '更换密钥',
       checking: '正在验证密钥…',
@@ -760,7 +818,7 @@ export const zh: Messages = {
           outdated: '本机的 Ollama 版本太旧，不支持此模型。请更新 Ollama 后重新下载。',
           'download-failed': '模型没有下载完。再次点击下载即可继续。'
         },
-        on: '简短明确的指令会立即回答。更随意的说法和闲聊需要询问模型：有独立显卡时需要几秒，没有时会慢得多。',
+        on: '你说的每句话都由这个模型理解：有独立显卡时需要几秒，没有时会慢得多。只有回答助手正在等待的问题（如“是”或“否”）和对刚建立的日程的快速更正（如“不对，4点”）会立即处理。',
         memory: {
           loaded: '正在使用，已加载到内存。',
           loading: '正在使用，正在加载到内存…',
@@ -769,7 +827,7 @@ export const zh: Messages = {
         off: '已下载。',
         use: '使用',
         useModel: (model: string): string => `使用 ${model}`,
-        instead: '正在使用本地模型。在最上方选择“云端”即可使用在线 LLM。',
+        instead: '正在使用本地模型。在“回答您的模型”中选择“云端”即可使用在线 LLM。',
         test: (model: string): string => `试用 ${model}`,
         testHint: '在本机向模型提一个简短的问题，使用云端模型时也可以试。',
         testRun: '试一试',
@@ -786,6 +844,40 @@ export const zh: Messages = {
           `删除 ${model} 可释放约 ${size}。使用同一个 Ollama 的其他应用也将无法使用此模型。`,
         removeButton: '删除',
         removeFailed: '未能删除模型，请重试。'
+      },
+      hardware: {
+        checking: '正在检查本机配置…',
+        failed: '无法读取本机的配置。',
+        machine: (ram: string, cpu: string, gpu: string, disk: string): string =>
+          `本机配置：内存 ${ram}，CPU ${cpu}，${gpu}，磁盘可用空间 ${disk}。`,
+        unknown: '未知',
+        threads: (count: string): string => `${count} 线程`,
+        gpu: (name: string, memory: string): string => `${name} 显卡（${memory}）`,
+        someGpu: (memory: string): string => `显卡（${memory}）`,
+        gpuMemoryUnknown: '显存未知',
+        gpuShared: '与内存共用',
+        noGpu: '没有独立显卡',
+        gpuUnknown: '显卡未知',
+        fitFor: '在本机上：',
+        fit: {
+          good: '适合',
+          slow: '能运行但较慢',
+          'too-weak': '内存不足',
+          'no-room': '磁盘空间不足',
+          unknown: '尚不确定'
+        },
+        fits: '各模型与本机的匹配程度',
+        recommended: '最适合本机',
+        installed: (model: string): string => `${model} 已在本机上。`,
+        inUse: (model: string): string => `正在使用 ${model}。`,
+        downloading: (model: string, percent: number): string => `正在下载 ${model}：${percent}%。`,
+        tooWeak: '本机性能不足，无法在本机运行 AI。建议使用云端。',
+        useCloud: '使用云端',
+        slow: '本机没有足够强的显卡，AI 将在 CPU 上运行：每次回答可能需要 10 到 20 秒。云端更快。',
+        noRoom: (free: string, need: string): string =>
+          `磁盘只剩 ${free} 可用空间，不够下载任何模型：至少需要 ${need}。请清理磁盘。`,
+        noRuntime:
+          '在本机运行 AI 的免费程序 Ollama 尚未运行。请打开 Ollama；如果本机还没有，请下载并安装。这里会自动识别。'
       }
     },
     calendar: {

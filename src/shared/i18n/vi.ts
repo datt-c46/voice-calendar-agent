@@ -1,4 +1,4 @@
-import type { EventRepeat, ReminderUnit, Weekday, WeekOfMonth } from '../backend'
+import type { EventRepeat, ReminderUnit, TtsFallback, Weekday, WeekOfMonth } from '../backend'
 import type { LocalModelId } from '../localModels'
 import { durationText } from './duration'
 
@@ -72,8 +72,7 @@ export const vi = {
     sendFailed: (reason: string): string => `Đã xảy ra lỗi khi gửi yêu cầu: ${reason}`,
     failed: (reason: string): string => `Đã xảy ra lỗi: ${reason}`,
     settings: 'Cài đặt',
-    close: 'Đóng bảng',
-    side: 'Giọng nói, lịch của bạn và câu lệnh mẫu'
+    close: 'Đóng bảng'
   },
   header: {
     unreachable: 'Không kết nối được máy chủ',
@@ -82,6 +81,8 @@ export const vi = {
     server: (url: string): string => `Máy chủ: ${url}`,
     tools: 'Công cụ',
     conversations: 'Danh sách cuộc trò chuyện',
+    /** On the button of the list in a wide window; part of `conversations`, which screen readers say. */
+    conversationsShort: 'Trò chuyện',
     settings: 'Cài đặt',
     toLight: 'Chuyển sang giao diện sáng',
     toDark: 'Chuyển sang giao diện tối',
@@ -323,7 +324,8 @@ export const vi = {
   },
   agenda: {
     title: 'Lịch của bạn',
-    upcoming: 'Sắp tới',
+    /** What has not ended, by when it starts; a week begins on Monday. */
+    groups: { thisWeek: 'Tuần này', thisMonth: 'Tháng này', later: 'Sau này' },
     recent: 'Vừa qua',
     loading: 'Đang tải lịch…',
     empty: 'Chưa có lịch nào sắp tới.',
@@ -445,8 +447,12 @@ export const vi = {
       `Hệ thống chưa có giọng tiếng Việt (vi-VN). Đang dùng giọng mặc định: ${voice}.`,
     /** "15:00 đến 16:00" */
     to: 'đến',
-    /** For the server's voice, which reads "micro" like the English name Michael. */
-    spelled: (text: string): string => text.replace(/\bmicro\b/gi, 'mi crô')
+    /**
+     * For the server's voice, which reads "micro" like the English name Michael. "AI" is said as people here say it, so
+     * that it does not sound like the word "ai" (who); only in capitals, as the word itself is written in small letters.
+     */
+    spelled: (text: string): string =>
+      text.replace(/\bmicro\b/gi, 'mi crô').replace(/\bAI\b/g, 'ây ai')
   },
   conversations: {
     title: 'Cuộc trò chuyện',
@@ -490,6 +496,19 @@ export const vi = {
         title: 'Chào mừng bạn!',
         text: 'Đây là trợ lý lịch của bạn. Bạn nói hoặc gõ, trợ lý sẽ đặt lịch, sửa lịch và xem lịch giúp bạn. Hãy làm theo chỗ đang sáng trên màn hình, chỉ mất khoảng một phút.'
       },
+      model: {
+        title: 'Chọn AI cho trợ lý',
+        text: 'Trước hết, hãy chọn AI cho trợ lý. Bấm vào Cài đặt đang sáng.',
+        /** `name`: the online service, e.g. Gemini. */
+        cloud: (name: string): string =>
+          `Trợ lý đang dùng ${name}, một AI trên mạng. Bạn có thể đổi trong Cài đặt, mục AI.`,
+        /** `name`: the SLM on this computer. */
+        local: (name: string): string =>
+          `Trợ lý đang dùng ${name}, một AI chạy ngay trên máy này. Bạn có thể đổi trong Cài đặt, mục AI.`,
+        /** `name`: the SLM chosen on this computer, which cannot answer while Ollama is not running. */
+        noRuntime: (name: string): string =>
+          `Trợ lý đã chọn ${name}, nhưng Ollama trên máy chưa chạy nên AI này chưa trả lời được. Bấm vào Cài đặt đang sáng, mục AI, để mở Ollama hoặc chọn Cloud.`
+      },
       sample: {
         title: 'Nhờ bằng một câu',
         text: 'Bạn cứ nhờ trợ lý bằng một câu bình thường. Hãy bấm thử vào câu mẫu đang sáng.'
@@ -529,11 +548,11 @@ export const vi = {
       },
       agenda: {
         title: 'Lịch của bạn',
-        text: 'Các lịch sắp tới và vừa qua nằm ở đây. Bấm vào một lịch để xem hoặc sửa.'
+        text: 'Lịch của bạn nằm ở đây, chia theo tuần này, tháng này và sau này. Lịch vừa qua nằm ở cuối. Bấm vào một lịch để xem hoặc sửa.'
       },
       conversations: {
         title: 'Các cuộc trò chuyện',
-        text: 'Những cuộc trò chuyện trước được giữ ở đây. Bạn có thể mở lại và nói tiếp.'
+        text: 'Khi cần, hãy bấm nút này để xem các cuộc trò chuyện trước. Bạn có thể mở lại một cuộc và nói tiếp.'
       },
       settings: {
         title: 'Cài đặt',
@@ -645,8 +664,27 @@ export const vi = {
         never: 'Không đọc'
       },
       voiceTitle: 'Giọng và âm thanh',
+      engine: {
+        label: 'Bộ đọc',
+        names: { piper: 'Piper', gemini: 'Gemini' },
+        about: { piper: 'Có sẵn, miễn phí', gemini: 'Dùng API key của bạn' },
+        toGoogle: 'Câu được đọc sẽ gửi tới Google và tính vào hạn mức của key Gemini.',
+        noKey: 'Cần API key Gemini. Thêm key ở tab AI.',
+        addKey: 'Mở tab AI',
+        off: 'Máy chủ này chưa bật giọng Gemini.',
+        noPiper: 'Máy chủ chưa cài giọng Piper.',
+        chosenNoKey: 'Bạn đã chọn Gemini nhưng chưa có key, nên đang tạm đọc bằng Piper.',
+        spokeBy: (engine: string): string => `Vừa đọc bằng ${engine}.`
+      },
+      /** Why Piper spoke instead of the chosen Gemini voice. */
+      fallback: {
+        'no-key': 'Piper đọc thay Gemini vì chưa có API key Gemini.',
+        quota: 'Piper đọc thay Gemini vì key Gemini đã hết hạn mức.',
+        refused: 'Piper đọc thay Gemini vì Google không nhận key Gemini.',
+        unavailable: 'Piper đọc thay Gemini vì Gemini không đọc được.'
+      } satisfies Record<TtsFallback, string>,
       voice: 'Giọng đọc',
-      defaultVoice: 'Giọng mặc định của máy chủ',
+      defaultVoice: 'Giọng mặc định (Piper)',
       savedVoice: (id: string): string => `Giọng đã lưu: ${id}`,
       voicesLoading: 'Đang tải danh sách giọng đọc…',
       voicesFailed: 'Không tải được danh sách giọng đọc.',
@@ -726,6 +764,40 @@ export const vi = {
       shortcutTaken: 'Ứng dụng khác đang dùng phím tắt này. Hãy chọn phím khác.'
     },
     ai: {
+      guide: {
+        title: 'Chọn AI cho trợ lý',
+        about:
+          'Trợ lý cần một AI để hiểu bạn nói gì. Cloud chạy trên mạng và cần một key miễn phí. Local chạy ngay trên máy này, không cần key nhưng máy phải đủ mạnh.',
+        cloud: {
+          title: 'Lấy API key Gemini miễn phí',
+          open: 'Mở Google AI Studio',
+          steps: {
+            open: 'Mở trang Google AI Studio.',
+            signIn:
+              'Đăng nhập bằng tài khoản Google của bạn. Lần đầu vào trang, hãy đồng ý với điều khoản của Google.',
+            create:
+              'Bấm “Create API key” ở góc trên bên phải. Nếu danh sách đã có sẵn một key thì dùng luôn key đó.',
+            copy: 'Bấm vào biểu tượng sao chép nằm cạnh key.'
+          },
+          pictures: {
+            open: 'Hình minh họa: bấm nút ở đây, trang Google AI Studio mở ra trong trình duyệt.',
+            signIn: 'Hình minh họa: chọn tài khoản Google của bạn, rồi đồng ý với điều khoản.',
+            create: 'Hình minh họa: nút Create API key ở góc trên bên phải trang API Keys.',
+            copy: 'Hình minh họa: biểu tượng sao chép ở cuối dòng của key.'
+          },
+          callout: 'Nhấn vào đây',
+          paste: 'Dán key vào đây',
+          pasteHint: (save: string): string => `Dán key vào đây rồi bấm ${save}`,
+          notesTitle: 'Lưu ý',
+          notes: {
+            wait: 'Key mới tạo có thể cần khoảng 1 phút mới dùng được. Nếu bị báo lỗi, hãy đợi một lát rồi thử lại.',
+            privacy:
+              'Với gói miễn phí, Google có thể dùng nội dung bạn gửi để cải thiện sản phẩm của họ.',
+            account:
+              'Tài khoản của trường học hoặc công ty có thể không được phép tạo key. Khi đó hãy dùng Gmail cá nhân.'
+          }
+        }
+      },
       engine: {
         title: 'Model trả lời bạn',
         cloud: 'Cloud',
@@ -759,7 +831,7 @@ export const vi = {
       stored: (provider: string): string =>
         `Key được kiểm tra với ${provider}, mã hóa trên máy chủ và không hiện lại. Tin nhắn và câu trả lời được gửi tới ${provider}, tính vào hạn mức của key; tin nhắn của các cuộc trò chuyện trước cũng được gửi để đặt tên cho chúng. LLM không nhận được nội dung đang có trong lịch của bạn.`,
       geminiVoices:
-        'Key này cũng mở các giọng đọc của Gemini; khi dùng giọng đó, câu được đọc cũng gửi tới Google.',
+        'Lưu key không đổi giọng đọc. Muốn nghe giọng Gemini, chọn Gemini ở tab Âm thanh; khi đó câu được đọc cũng gửi tới Google.',
       saveKey: 'Lưu key',
       replaceKey: 'Thay key',
       checking: 'Đang kiểm tra key…',
@@ -814,7 +886,7 @@ export const vi = {
           outdated: 'Bản Ollama trên máy quá cũ cho model này. Hãy cập nhật Ollama rồi tải lại.',
           'download-failed': 'Chưa tải xong model. Bấm tải lại để tiếp tục phần còn thiếu.'
         },
-        on: 'Lệnh ngắn, rõ ràng được trả lời ngay. Câu nói tự do và trò chuyện phải hỏi model: mất vài giây nếu máy có card đồ họa rời, lâu hơn nhiều nếu không.',
+        on: 'Mọi câu bạn nói đều do model này đọc: mất vài giây nếu máy có card đồ họa rời, lâu hơn nhiều nếu không. Riêng câu trả lời cho câu hỏi trợ lý đang chờ (như “có”, “không”) và câu sửa nhanh lịch vừa tạo (như “à nhầm, 4 giờ”) thì được xử lý ngay.',
         memory: {
           loaded: 'Đang dùng, đã sẵn sàng trong bộ nhớ.',
           loading: 'Đang dùng, đang nạp vào bộ nhớ…',
@@ -823,7 +895,8 @@ export const vi = {
         off: 'Đã tải về.',
         use: 'Dùng',
         useModel: (model: string): string => `Dùng ${model}`,
-        instead: 'Đang dùng model local. Chọn Cloud ở trên cùng để dùng LLM trực tuyến.',
+        instead:
+          'Đang dùng model local. Chọn Cloud ở mục “Model trả lời bạn” để dùng LLM trực tuyến.',
         test: (model: string): string => `Thử ${model}`,
         testHint: 'Hỏi model một câu ngắn ngay trên máy này, kể cả khi bạn đang dùng Cloud.',
         testRun: 'Chạy thử',
@@ -840,6 +913,40 @@ export const vi = {
           `Xóa ${model} sẽ giải phóng khoảng ${size}. Các ứng dụng khác dùng chung Ollama cũng không còn model này.`,
         removeButton: 'Xóa',
         removeFailed: 'Chưa xóa được model. Hãy thử lại.'
+      },
+      hardware: {
+        checking: 'Đang kiểm tra cấu hình máy…',
+        failed: 'Chưa đọc được cấu hình của máy này.',
+        machine: (ram: string, cpu: string, gpu: string, disk: string): string =>
+          `Máy này có RAM ${ram}, CPU ${cpu}, ${gpu}, ổ đĩa còn trống ${disk}.`,
+        unknown: 'chưa rõ',
+        threads: (count: string): string => `${count} luồng`,
+        gpu: (name: string, memory: string): string => `card đồ họa ${name} (${memory})`,
+        someGpu: (memory: string): string => `card đồ họa (${memory})`,
+        gpuMemoryUnknown: 'chưa rõ bộ nhớ',
+        gpuShared: 'dùng chung RAM',
+        noGpu: 'không có card đồ họa rời',
+        gpuUnknown: 'card đồ họa chưa rõ',
+        fitFor: 'Với máy này:',
+        fit: {
+          good: 'Phù hợp',
+          slow: 'Chạy được nhưng chậm',
+          'too-weak': 'Không đủ RAM',
+          'no-room': 'Không đủ chỗ trống',
+          unknown: 'Chưa rõ'
+        },
+        fits: 'Mức phù hợp của từng model với máy này',
+        recommended: 'Nên dùng cho máy này',
+        installed: (model: string): string => `${model} đã có trên máy.`,
+        inUse: (model: string): string => `Đang dùng ${model}.`,
+        downloading: (model: string, percent: number): string => `Đang tải ${model}: ${percent}%.`,
+        tooWeak: 'Máy chưa đủ mạnh để chạy AI trên máy. Nên dùng Cloud.',
+        useCloud: 'Dùng Cloud',
+        slow: 'Máy không có card đồ họa đủ mạnh nên AI chạy bằng CPU: mỗi câu trả lời có thể mất 10 đến 20 giây. Cloud nhanh hơn.',
+        noRoom: (free: string, need: string): string =>
+          `Ổ đĩa chỉ còn trống ${free}, chưa đủ để tải model nào: cần ít nhất ${need}. Hãy dọn bớt ổ đĩa.`,
+        noRuntime:
+          'Ollama, chương trình miễn phí để chạy AI trên máy, chưa chạy. Hãy mở Ollama, hoặc tải và cài nếu máy chưa có; mục này sẽ tự nhận ra.'
       }
     },
     calendar: {
